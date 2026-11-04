@@ -33,6 +33,7 @@ public class RegistromantenimientoService {
     private final EstadomantenimientoRepository estadoRepo;
     private final PrioridadmantenimientoRepository prioridadRepo;
     private final ApiFleetManager.FleetManager.Config.CloudinaryService cloudinaryService;
+    private final ApiFleetManager.FleetManager.Usuario.Repository.UsuarioRepository usuarioRepo;
 
     public RegistromantenimientoService(RegistromantenimientoRepository repo,
                                         VehiculoRepository vehiculoRepo,
@@ -41,7 +42,8 @@ public class RegistromantenimientoService {
                                         AccidenteRepository accidenteRepo,
                                         EstadomantenimientoRepository estadoRepo,
                                         PrioridadmantenimientoRepository prioridadRepo,
-                                        ApiFleetManager.FleetManager.Config.CloudinaryService cloudinaryService) {
+                                        ApiFleetManager.FleetManager.Config.CloudinaryService cloudinaryService,
+                                        ApiFleetManager.FleetManager.Usuario.Repository.UsuarioRepository usuarioRepo) {
         this.repo = repo;
         this.vehiculoRepo = vehiculoRepo;
         this.tallerRepo = tallerRepo;
@@ -50,14 +52,21 @@ public class RegistromantenimientoService {
         this.estadoRepo = estadoRepo;
         this.prioridadRepo = prioridadRepo;
         this.cloudinaryService = cloudinaryService;
+        this.usuarioRepo = usuarioRepo;
     }
 
     @Transactional
     public RegistromantenimientoDTO insertarDatos(@Valid RegistromantenimientoDTO jsonData, org.springframework.web.multipart.MultipartFile foto) throws java.io.IOException {
+        return insertarDatos(jsonData, foto, null);
+    }
+
+    @Transactional
+    public RegistromantenimientoDTO insertarDatos(@Valid RegistromantenimientoDTO jsonData, org.springframework.web.multipart.MultipartFile foto, String correoSesion) throws java.io.IOException {
         if (jsonData == null) {
             throw new IllegalArgumentException("El dato no puede ser nulo");
         }
         RegistromantenimientoEntity entity = convertirAEntity(jsonData);
+        entity.setResponsable(resolverResponsable(correoSesion));
         
         if (foto != null && !foto.isEmpty()) {
             java.util.Map<String, String> uploadResult = cloudinaryService.uploadImage(foto, "mantenimientos");
@@ -67,6 +76,13 @@ public class RegistromantenimientoService {
         
         RegistromantenimientoEntity entitySave = repo.save(entity);
         return convertirADTO(entitySave);
+    }
+
+    private ApiFleetManager.FleetManager.Usuario.Entity.UsuarioEntity resolverResponsable(String correoSesion) {
+        if (correoSesion == null || correoSesion.isBlank()) {
+            return null;
+        }
+        return usuarioRepo.findByCorreoIgnoreCase(correoSesion).orElse(null);
     }
 
     public RegistromantenimientoDTO convertirADTO(RegistromantenimientoEntity entitySave) {
@@ -101,6 +117,10 @@ public class RegistromantenimientoService {
         }
         if (entitySave.getAccidente() != null) {
             objDTO.setFkAccidente(entitySave.getAccidente().getIdAccidente());
+        }
+        if (entitySave.getResponsable() != null) {
+            objDTO.setFkResponsable(entitySave.getResponsable().getIdUsuario());
+            objDTO.setNombreResponsable((entitySave.getResponsable().getNombre() + " " + entitySave.getResponsable().getApellido()).trim());
         }
         return objDTO;
     }
@@ -173,12 +193,20 @@ public class RegistromantenimientoService {
 
     @Transactional
     public RegistromantenimientoDTO actualizarInfo(Integer id, @Valid RegistromantenimientoDTO dto, org.springframework.web.multipart.MultipartFile foto) throws java.io.IOException {
+        return actualizarInfo(id, dto, foto, null);
+    }
+
+    @Transactional
+    public RegistromantenimientoDTO actualizarInfo(Integer id, @Valid RegistromantenimientoDTO dto, org.springframework.web.multipart.MultipartFile foto, String correoSesion) throws java.io.IOException {
         RegistromantenimientoEntity entidad = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Registro de mantenimiento no encontrado para actualizar con ID: " + id));
 
         entidad.setFechaentrada(dto.getFechaentrada());
         entidad.setFechasalida(dto.getFechasalida());
         entidad.setObservaciones(dto.getObservaciones());
+        if (entidad.getResponsable() == null) {
+            entidad.setResponsable(resolverResponsable(correoSesion));
+        }
 
         if (dto.getFkEstadoMantenimiento() != null) {
             entidad.setEstadoMantenimiento(estadoRepo.getReferenceById(dto.getFkEstadoMantenimiento()));

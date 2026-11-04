@@ -63,6 +63,9 @@ public class VehiculoService {
         if (jsonData == null) {
             throw new IllegalArgumentException("El dato no puede ser nulo");
         }
+        if (jsonData.getTipoCombustible() == null || jsonData.getTipoCombustible().isBlank()) {
+            throw new IllegalArgumentException("El tipo de combustible del vehículo es obligatorio");
+        }
         VehiculoEntity entity = convertirAEntity(jsonData);
 
         java.util.List<org.springframework.web.multipart.MultipartFile> listaArchivos = new java.util.ArrayList<>();
@@ -113,6 +116,7 @@ public class VehiculoService {
         objDTO.setAnio(entitySave.getAnio());
         objDTO.setKilometraje(entitySave.getKilometraje());
         objDTO.setNumerovin(entitySave.getNumerovin());
+        objDTO.setTipoCombustible(entitySave.getTipocombustible());
 
         objDTO.setEstado(entitySave.getEstado());
         objDTO.setImagen(entitySave.getImagen());
@@ -137,6 +141,7 @@ public class VehiculoService {
         objEntity.setAnio(jsonData.getAnio());
         objEntity.setKilometraje(jsonData.getKilometraje());
         objEntity.setNumerovin(jsonData.getNumerovin());
+        objEntity.setTipocombustible(jsonData.getTipoCombustible());
 
         objEntity.setEstado(jsonData.getEstado());
         objEntity.setImagen(jsonData.getImagen());
@@ -208,6 +213,9 @@ public class VehiculoService {
         entidad.setAnio(dto.getAnio());
         entidad.setKilometraje(dto.getKilometraje());
         entidad.setNumerovin(dto.getNumerovin());
+        if (dto.getTipoCombustible() != null && !dto.getTipoCombustible().isBlank()) {
+            entidad.setTipocombustible(dto.getTipoCombustible());
+        }
         entidad.setEstado(dto.getEstado());
         if (dto.getFkTipo() != null) {
             entidad.setTipo(tipoRepo.getReferenceById(dto.getFkTipo()));
@@ -278,6 +286,13 @@ public class VehiculoService {
             entidad.setNumerovin((String) campos.get("numerovin"));
         }
 
+        if (campos.containsKey("tipoCombustible") && campos.get("tipoCombustible") != null) {
+            String tipoCombustible = campos.get("tipoCombustible").toString();
+            if (!"Diésel".equals(tipoCombustible) && !"Gasolina".equals(tipoCombustible)) {
+                throw new IllegalArgumentException("El tipo de combustible del vehículo debe ser Diésel o Gasolina");
+            }
+            entidad.setTipocombustible(tipoCombustible);
+        }
         if (campos.containsKey("estado") && campos.get("estado") != null) {
             entidad.setEstado((String) campos.get("estado"));
         }

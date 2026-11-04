@@ -25,6 +25,9 @@ public class VehiculoDTO {
     @Pattern(regexp = "^[A-Za-z0-9]{11,17}$", message = "El número VIN debe contener entre 11 y 17 caracteres alfanuméricos")
     private String numerovin;
 
+    @Pattern(regexp = "^(Diésel|Gasolina)$", message = "El tipo de combustible del vehículo debe ser Diésel o Gasolina")
+    private String tipoCombustible;
+
 
 
     @NotBlank(message = "El estado es obligatorio")

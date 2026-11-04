@@ -6,6 +6,7 @@ import ApiFleetManager.FleetManager.Estadomantenimiento.Entity.Estadomantenimien
 import ApiFleetManager.FleetManager.Prioridadmantenimiento.Entity.PrioridadmantenimientoEntity;
 import ApiFleetManager.FleetManager.Taller.Entity.TallerEntity;
 import ApiFleetManager.FleetManager.Tipomantenimiento.Entity.TipomantenimientoEntity;
+import ApiFleetManager.FleetManager.Usuario.Entity.UsuarioEntity;
 import ApiFleetManager.FleetManager.Vehiculo.Entity.VehiculoEntity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
@@ -64,6 +65,10 @@ public class RegistromantenimientoEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "FK_ACCIDENTE")
     private AccidenteEntity accidente;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "FK_RESPONSABLE")
+    private UsuarioEntity responsable;
 
     @Column(name = "IMAGEN", length = 250)
     private String imagen;

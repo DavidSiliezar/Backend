@@ -45,6 +45,8 @@ public class RegistromantenimientoDTO {
     private String placaVehiculo;
     private String nombreTaller;
     private String nombreTipoMantenimiento;
+    private Integer fkResponsable;
+    private String nombreResponsable;
     
     private String imagen;
     private String imagenPublicId;
