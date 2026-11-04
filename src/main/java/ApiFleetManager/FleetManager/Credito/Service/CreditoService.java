@@ -61,6 +61,7 @@ public class CreditoService {
     private static final BigDecimal MONTO_MAXIMO = new BigDecimal("999999.99");
     private static final int MESES_FUTURO_MAXIMO = 24;
     private static final int TAMANO_PAGINA_MAXIMO = 100;
+    private static final int BLOQUE_IN = 500;
     private static final int LARGO_BUSQUEDA_MAXIMO = 50;
     private static final Pattern PATRON_PERIODO = Pattern.compile("^\\d{4}-(0[1-9]|1[0-2])$");
 
@@ -134,6 +135,10 @@ public class CreditoService {
         Map<Integer, TreeMap<String, CreditoEntity>> filasComb =
                 agruparPorVehiculo(repo.findHastaPeriodo(COMBUSTIBLE, periodo));
 
+        YearMonth actual = YearMonth.now();
+        Map<Integer, BigDecimal> gastoMant = gastoPorVehiculoTodos(MANTENIMIENTO, actual);
+        Map<Integer, BigDecimal> gastoComb = gastoPorVehiculoTodos(COMBUSTIBLE, actual);
+
         List<CreditoVigenteDTO> resultado = new ArrayList<>();
         for (VehiculoEntity v : vehiculos) {
             Resuelto mant = resolver(filasMant.get(v.getIdVehiculo()), periodo, MANTENIMIENTO, v);
@@ -144,9 +149,27 @@ public class CreditoService {
             dto.setOrigenMantenimiento(mant.origen());
             dto.setCombustible(comb.monto());
             dto.setOrigenCombustible(comb.origen());
+            dto.setGastoMantenimiento(gastoMant.getOrDefault(v.getIdVehiculo(), BigDecimal.ZERO));
+            dto.setGastoCombustible(gastoComb.getOrDefault(v.getIdVehiculo(), BigDecimal.ZERO));
             resultado.add(dto);
         }
         return resultado;
+    }
+
+    /**
+     * Resumen por vehiculo de un mes: todos los vehiculos con credito o gasto, ordenados de mayor a menor gasto.
+     * Alimenta el "Ver resumen" de la grafica de creditos mensuales.
+     */
+    public List<CreditoVehiculoDTO> resumenPorVehiculo(String tipoRaw, String periodoRaw) {
+        String tipo = normalizarTipo(tipoRaw);
+        YearMonth periodo = parsearPeriodo(periodoRaw);
+        List<CreditoVehiculoDTO> filas = new ArrayList<>(construirFilas(tipo, periodo, repo.listarVehiculosConTipo()));
+        filas.removeIf(f -> f.getMonto().signum() == 0 && f.getGastado().signum() == 0);
+        filas.sort((a, b) -> {
+            int porGasto = b.getGastado().compareTo(a.getGastado());
+            return porGasto != 0 ? porGasto : String.valueOf(a.getPlaca()).compareTo(String.valueOf(b.getPlaca()));
+        });
+        return filas;
     }
 
     // ------------------------------------------------------------------
@@ -275,14 +298,19 @@ public class CreditoService {
 
         String periodoTexto = periodo.toString();
         List<Integer> ids = vehiculos.stream().map(VehiculoEntity::getIdVehiculo).collect(Collectors.toList());
-        Map<Integer, TreeMap<String, CreditoEntity>> filas =
-                agruparPorVehiculo(repo.findHastaPeriodoPorVehiculos(tipo, periodoTexto, ids));
-        Map<Integer, BigDecimal> gasto = gastoPorVehiculo(tipo, periodo, ids);
-
+        // Las listas IN se parten en bloques (Oracle admite como maximo 1000 elementos por IN).
+        Map<Integer, TreeMap<String, CreditoEntity>> filas = new HashMap<>();
+        Map<Integer, BigDecimal> gasto = new HashMap<>();
         Map<Integer, String> conductores = new HashMap<>();
-        for (AsignacionvehiculoEntity a : repo.findConductoresActuales(ids)) {
-            conductores.put(a.getVehiculo().getIdVehiculo(),
-                    (a.getUsuario().getNombre() + " " + a.getUsuario().getApellido()).trim());
+        for (int i = 0; i < ids.size(); i += BLOQUE_IN) {
+            List<Integer> bloque = ids.subList(i, Math.min(i + BLOQUE_IN, ids.size()));
+            agruparPorVehiculo(repo.findHastaPeriodoPorVehiculos(tipo, periodoTexto, bloque))
+                    .forEach(filas::put);
+            gasto.putAll(gastoPorVehiculo(tipo, periodo, bloque));
+            for (AsignacionvehiculoEntity a : repo.findConductoresActuales(bloque)) {
+                conductores.put(a.getVehiculo().getIdVehiculo(),
+                        (a.getUsuario().getNombre() + " " + a.getUsuario().getApellido()).trim());
+            }
         }
 
         List<CreditoVehiculoDTO> resultado = new ArrayList<>();
@@ -326,6 +354,19 @@ public class CreditoService {
         List<Object[]> filas = COMBUSTIBLE.equals(tipo)
                 ? repo.gastoCombustiblePorVehiculo(desde, hasta, ids)
                 : repo.gastoMantenimientoPorVehiculo(desde, hasta, ids);
+        Map<Integer, BigDecimal> mapa = new HashMap<>();
+        for (Object[] fila : filas) {
+            mapa.put(((Number) fila[0]).intValue(), aMonto(fila[1]));
+        }
+        return mapa;
+    }
+
+    private Map<Integer, BigDecimal> gastoPorVehiculoTodos(String tipo, YearMonth periodo) {
+        Date desde = inicioDeMes(periodo);
+        Date hasta = inicioDeMes(periodo.plusMonths(1));
+        List<Object[]> filas = COMBUSTIBLE.equals(tipo)
+                ? repo.gastoCombustibleTodosLosVehiculos(desde, hasta)
+                : repo.gastoMantenimientoTodosLosVehiculos(desde, hasta);
         Map<Integer, BigDecimal> mapa = new HashMap<>();
         for (Object[] fila : filas) {
             mapa.put(((Number) fila[0]).intValue(), aMonto(fila[1]));

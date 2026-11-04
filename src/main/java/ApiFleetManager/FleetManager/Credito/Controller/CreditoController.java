@@ -63,6 +63,14 @@ public class CreditoController {
     }
 
     @PreAuthorize("hasAnyRole('Administrador', 'Técnico de Mantenimiento')")
+    @GetMapping("/resumen-vehiculos")
+    public ResponseEntity<ApiResponse<List<CreditoVehiculoDTO>>> resumenPorVehiculo(
+            @RequestParam(required = false) String tipo,
+            @RequestParam(required = false) String periodo) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.resumenPorVehiculo(tipo, periodo)));
+    }
+
+    @PreAuthorize("hasAnyRole('Administrador', 'Técnico de Mantenimiento')")
     @GetMapping("/vigentes")
     public ResponseEntity<ApiResponse<List<CreditoVigenteDTO>>> vigentes() {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.vigentes()));

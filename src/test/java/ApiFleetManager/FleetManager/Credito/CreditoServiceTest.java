@@ -390,6 +390,42 @@ class CreditoServiceTest {
         assertEquals("sin_asignar", p.getOrigenMantenimiento());
     }
 
+    @Test
+    void vigentesIncluyeElGastoDelMesDeAmbosTipos() {
+        registrarMantenimiento(camion, new Date(), "120.50", "30");
+        registrarMantenimiento(camion, fechaDeOtroMes(), "999");
+        cargar(camion, "Aprobado", "45.25");
+        cargar(camion, "Pendiente", "500");
+
+        CreditoVigenteDTO c = service.vigentes().stream()
+                .filter(v -> v.getIdVehiculo().equals(camion.getIdVehiculo())).findFirst().orElseThrow();
+        assertEquals(0, bd("150.50").compareTo(c.getGastoMantenimiento()));
+        assertEquals(0, bd("45.25").compareTo(c.getGastoCombustible()));
+
+        CreditoVigenteDTO p = service.vigentes().stream()
+                .filter(v -> v.getIdVehiculo().equals(pickup.getIdVehiculo())).findFirst().orElseThrow();
+        assertEquals(0, BigDecimal.ZERO.compareTo(p.getGastoMantenimiento()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(p.getGastoCombustible()));
+    }
+
+    @Test
+    void resumenPorVehiculoOrdenaPorGastoYOmiteLosVehiculosSinMovimiento() {
+        registrarMantenimiento(pickup, new Date(), "300");
+        registrarMantenimiento(camion, new Date(), "50");
+        service.asignar("Mantenimiento", sedan.getIdVehiculo(), actual, bd("80"), "admin@test.com");
+
+        List<CreditoVehiculoDTO> resumen = service.resumenPorVehiculo("Mantenimiento", actual);
+        assertEquals(List.of("P1-002", "C1-001", "P3-003"), resumen.stream().map(CreditoVehiculoDTO::getPlaca).toList());
+        assertEquals(0, bd("300").compareTo(resumen.get(0).getGastado()));
+        assertEquals("Toyota", resumen.get(0).getMarca());
+
+        // Combustible: todos tienen valor por defecto, asi que aparecen los 3
+        assertEquals(3, service.resumenPorVehiculo("Combustible", actual).size());
+        // Mes sin credito ni gasto de mantenimiento: vacio
+        assertTrue(service.resumenPorVehiculo("Mantenimiento", YearMonth.now().minusMonths(6).toString()).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> service.resumenPorVehiculo("Otro", actual));
+    }
+
     // ---------------------------------------------------------------- helpers de datos
 
     private Date fechaDeOtroMes() {
