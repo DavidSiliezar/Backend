@@ -34,7 +34,7 @@ public class VehiculoController {
         }
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo')")
+    @PreAuthorize("hasRole('Administrador')")
     @PostMapping(consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<VehiculoDTO>> crear(
             @Valid @RequestPart("datos") VehiculoDTO json,
@@ -75,7 +75,7 @@ public class VehiculoController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato encontrado", dto));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo')")
+    @PreAuthorize("hasRole('Administrador')")
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> eliminar(@PathVariable Integer id) {
         service.eliminarInfo(id);
@@ -83,7 +83,7 @@ public class VehiculoController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato con ID " + id + " eliminado exitosamente", null));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo')")
+    @PreAuthorize("hasRole('Administrador')")
     @PutMapping(value = "/{id}", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<VehiculoDTO>> actualizar(
             @PathVariable Integer id,

@@ -63,7 +63,7 @@ public class CombustibleController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato encontrado", dto));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista de Combustible')")
+    @PreAuthorize("hasRole('Administrador')")
 
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> eliminar(@PathVariable Integer id) {
@@ -72,7 +72,7 @@ public class CombustibleController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato con ID " + id + " eliminado exitosamente", null));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista de Combustible')")
+    @PreAuthorize("hasRole('Administrador')")
 
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<CombustibleDTO>> actualizar(@PathVariable Integer id, @Valid @RequestPart("datos") CombustibleDTO dto, @RequestPart(value = "foto", required = false) MultipartFile foto) throws java.io.IOException {
@@ -81,7 +81,7 @@ public class CombustibleController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", objdto));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista de Combustible')")
+    @PreAuthorize("hasRole('Administrador')")
 
     @PatchMapping("/{id}")
     public ResponseEntity<ApiResponse<CombustibleDTO>> actualizarParcial(@PathVariable Integer id, @RequestBody Map<String, Object> campos) {

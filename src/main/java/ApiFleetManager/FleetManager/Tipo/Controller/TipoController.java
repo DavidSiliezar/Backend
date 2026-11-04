@@ -25,7 +25,7 @@ public class TipoController {
         this.service = service;
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo')")
+    @PreAuthorize("hasRole('Administrador')")
 
     @PostMapping
     public ResponseEntity<ApiResponse<TipoDTO>> crear(@Valid @RequestBody TipoDTO json) {
@@ -62,7 +62,7 @@ public class TipoController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato encontrado", lista));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo')")
+    @PreAuthorize("hasRole('Administrador')")
 
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> eliminar(@PathVariable Integer id) {
@@ -70,7 +70,7 @@ public class TipoController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato con ID " + id + " eliminado exitosamente", null));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo')")
+    @PreAuthorize("hasRole('Administrador')")
 
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<TipoDTO>> actualizar(@PathVariable Integer id, @Valid @RequestBody TipoDTO dto) {
@@ -78,7 +78,7 @@ public class TipoController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", objdto));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo')")
+    @PreAuthorize("hasRole('Administrador')")
 
     @PatchMapping("/{id}")
     public ResponseEntity<ApiResponse<TipoDTO>> actualizarParcial(@PathVariable Integer id, @RequestBody Map<String, Object> campos) {

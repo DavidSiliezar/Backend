@@ -32,7 +32,7 @@ public class MarcaController {
         messagingTemplate.convertAndSend("/topic/marcas", "UPDATE");
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo')")
+    @PreAuthorize("hasRole('Administrador')")
 
     @PostMapping
     public ResponseEntity<ApiResponse<MarcaDTO>> crear(@Valid @RequestBody MarcaDTO json) {
@@ -70,7 +70,7 @@ public class MarcaController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato encontrado", lista));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo')")
+    @PreAuthorize("hasRole('Administrador')")
 
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> eliminar(@PathVariable Integer id) {
@@ -79,7 +79,7 @@ public class MarcaController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato con ID " + id + " eliminado exitosamente", null));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo')")
+    @PreAuthorize("hasRole('Administrador')")
 
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<MarcaDTO>> actualizar(@PathVariable Integer id, @Valid @RequestBody MarcaDTO dto) {
@@ -88,7 +88,7 @@ public class MarcaController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", objdto));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo')")
+    @PreAuthorize("hasRole('Administrador')")
 
     @PatchMapping("/{id}")
     public ResponseEntity<ApiResponse<MarcaDTO>> actualizarParcial(@PathVariable Integer id, @RequestBody Map<String, Object> campos) {

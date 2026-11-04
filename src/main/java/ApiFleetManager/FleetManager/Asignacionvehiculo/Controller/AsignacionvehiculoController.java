@@ -25,7 +25,7 @@ public class AsignacionvehiculoController {
         this.service = service;
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo')")
+    @PreAuthorize("hasRole('Administrador')")
     @PostMapping
     public ResponseEntity<ApiResponse<AsignacionvehiculoDTO>> crear(@Valid @RequestBody AsignacionvehiculoDTO json) {
         AsignacionvehiculoDTO objDTO = service.insertarDatos(json);
@@ -71,21 +71,21 @@ public class AsignacionvehiculoController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato encontrado", dto));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo')")
+    @PreAuthorize("hasRole('Administrador')")
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> eliminar(@PathVariable Integer id) {
         service.eliminarInfo(id);
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato con ID " + id + " eliminado exitosamente", null));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo')")
+    @PreAuthorize("hasRole('Administrador')")
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<AsignacionvehiculoDTO>> actualizar(@PathVariable Integer id, @Valid @RequestBody AsignacionvehiculoDTO dto) {
         AsignacionvehiculoDTO objdto = service.actualizarInfo(id, dto);
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", objdto));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo')")
+    @PreAuthorize("hasRole('Administrador')")
     @PatchMapping("/{id}")
     public ResponseEntity<ApiResponse<AsignacionvehiculoDTO>> actualizarParcial(@PathVariable Integer id, @RequestBody Map<String, Object> campos) {
         AsignacionvehiculoDTO objdto = service.actualizarParcial(id, campos);

@@ -30,7 +30,7 @@ public class AccidenteController {
         messagingTemplate.convertAndSend("/topic/accidentes", "UPDATE");
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo', 'Conductor')")
+    @PreAuthorize("hasAnyRole('Administrador', 'Conductor')")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<AccidenteDTO>> crear(@Valid @RequestPart("datos") AccidenteDTO json, @RequestPart(value = "foto", required = false) MultipartFile foto) throws java.io.IOException {
         AccidenteDTO objDTO = service.insertarDatos(json, foto);
@@ -62,7 +62,7 @@ public class AccidenteController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato encontrado", dto));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo', 'Conductor')")
+    @PreAuthorize("hasAnyRole('Administrador', 'Conductor')")
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> eliminar(@PathVariable Integer id) {
         service.eliminarInfo(id);
@@ -70,7 +70,7 @@ public class AccidenteController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato con ID " + id + " eliminado exitosamente", null));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo', 'Conductor')")
+    @PreAuthorize("hasAnyRole('Administrador', 'Conductor')")
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<AccidenteDTO>> actualizar(@PathVariable Integer id, @Valid @RequestPart("datos") AccidenteDTO dto, @RequestPart(value = "foto", required = false) MultipartFile foto) throws java.io.IOException {
         AccidenteDTO objdto = service.actualizarInfo(id, dto, foto);
@@ -78,7 +78,7 @@ public class AccidenteController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", objdto));
     }
 
-    @PreAuthorize("hasAnyRole('Administrador', 'Analista Administrativo', 'Conductor')")
+    @PreAuthorize("hasAnyRole('Administrador', 'Conductor')")
     @PatchMapping("/{id}")
     public ResponseEntity<ApiResponse<AccidenteDTO>> actualizarParcial(@PathVariable Integer id, @RequestBody Map<String, Object> campos) {
         AccidenteDTO objdto = service.actualizarParcial(id, campos);
