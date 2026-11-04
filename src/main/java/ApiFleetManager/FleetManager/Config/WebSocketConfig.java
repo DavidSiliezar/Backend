@@ -22,6 +22,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 .setAllowedOriginPatterns(
                     "https://frontendfleetmanager.vercel.app",
                     "https://aplicacionmovilptc2026.vercel.app",
+                    "https://cocesna-b43e242c6ca9.herokuapp.com",
                     "https://fleetmanagerapi-ead7bae680d5.herokuapp.com",
                     "http://localhost:*",
                     "http://127.0.0.1:*",
