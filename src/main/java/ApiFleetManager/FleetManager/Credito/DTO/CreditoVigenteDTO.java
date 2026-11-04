@@ -12,4 +12,7 @@ public class CreditoVigenteDTO {
     private String origenMantenimiento;
     private BigDecimal combustible;
     private String origenCombustible;
+    /** Gasto real del mes actual de cada tipo. */
+    private BigDecimal gastoMantenimiento;
+    private BigDecimal gastoCombustible;
 }
