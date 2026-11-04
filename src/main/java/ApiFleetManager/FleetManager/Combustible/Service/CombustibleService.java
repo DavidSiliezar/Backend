@@ -37,12 +37,29 @@ public class CombustibleService {
         this.cloudinaryService = cloudinaryService;
     }
 
+    private void validarTipoCombustibleVehiculo(ApiFleetManager.FleetManager.Vehiculo.Entity.VehiculoEntity vehiculo, String tipoCarga) {
+        if (vehiculo == null || tipoCarga == null || tipoCarga.isBlank()) {
+            return;
+        }
+        String tipoVehiculo = vehiculo.getTipocombustible();
+        if (tipoVehiculo == null || tipoVehiculo.isBlank()) {
+            return;
+        }
+        boolean valido = "Diésel".equals(tipoVehiculo)
+                ? "Diésel".equals(tipoCarga)
+                : ("Gasolina Regular".equals(tipoCarga) || "Gasolina Súper".equals(tipoCarga));
+        if (!valido) {
+            throw new IllegalArgumentException("El vehículo " + vehiculo.getPlaca() + " utiliza " + tipoVehiculo + " y no admite cargas de " + tipoCarga);
+        }
+    }
+
     @Transactional
     public CombustibleDTO insertarDatos(@Valid CombustibleDTO jsonData, MultipartFile foto) throws java.io.IOException {
         if (jsonData == null) {
             throw new IllegalArgumentException("El dato no puede ser nulo");
         }
         CombustibleEntity entity = convertirAEntity(jsonData);
+        validarTipoCombustibleVehiculo(entity.getVehiculo(), entity.getTipocombustible());
         if (entity.getFechacarga() == null) {
             entity.setFechacarga(new Date());
         }
@@ -189,6 +206,7 @@ public class CombustibleService {
         if (dto.getEstado() != null) {
             entidad.setEstado(dto.getEstado());
         }
+        validarTipoCombustibleVehiculo(entidad.getVehiculo(), entidad.getTipocombustible());
         CombustibleEntity datosGuardados = repo.save(entidad);
         if (entidad.getVehiculo() != null && dto.getKilometrajeVehiculo() != null && dto.getKilometrajeVehiculo() > 0) {
             try {
@@ -236,6 +254,9 @@ public class CombustibleService {
             }
             validarEstadoRechazo(nuevoEstado, entidad.getMotivoRechazo());
             entidad.setEstado(nuevoEstado);
+        }
+        if (campos.containsKey("tipocombustible") || campos.containsKey("fkVehiculo")) {
+            validarTipoCombustibleVehiculo(entidad.getVehiculo(), entidad.getTipocombustible());
         }
 
         CombustibleEntity datosGuardados = repo.save(entidad);

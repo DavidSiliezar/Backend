@@ -34,8 +34,8 @@ public class RegistromantenimientoController {
 
     @PreAuthorize("hasAnyRole('Administrador', 'Técnico de Mantenimiento')")
     @PostMapping(consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponse<RegistromantenimientoDTO>> crear(@Valid @RequestPart("datos") RegistromantenimientoDTO json, @RequestPart(value = "foto", required = false) org.springframework.web.multipart.MultipartFile foto) throws java.io.IOException {
-        RegistromantenimientoDTO objDTO = service.insertarDatos(json, foto);
+    public ResponseEntity<ApiResponse<RegistromantenimientoDTO>> crear(@Valid @RequestPart("datos") RegistromantenimientoDTO json, @RequestPart(value = "foto", required = false) org.springframework.web.multipart.MultipartFile foto, org.springframework.security.core.Authentication authentication) throws java.io.IOException {
+        RegistromantenimientoDTO objDTO = service.insertarDatos(json, foto, authentication.getName());
         notifyClients();
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato ingresado exitosamente", objDTO));
     }
@@ -81,8 +81,8 @@ public class RegistromantenimientoController {
 
     @PreAuthorize("hasAnyRole('Administrador', 'Técnico de Mantenimiento')")
     @PutMapping(value = "/{id}", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponse<RegistromantenimientoDTO>> actualizar(@PathVariable Integer id, @Valid @RequestPart("datos") RegistromantenimientoDTO dto, @RequestPart(value = "foto", required = false) org.springframework.web.multipart.MultipartFile foto) throws java.io.IOException {
-        RegistromantenimientoDTO objdto = service.actualizarInfo(id, dto, foto);
+    public ResponseEntity<ApiResponse<RegistromantenimientoDTO>> actualizar(@PathVariable Integer id, @Valid @RequestPart("datos") RegistromantenimientoDTO dto, @RequestPart(value = "foto", required = false) org.springframework.web.multipart.MultipartFile foto, org.springframework.security.core.Authentication authentication) throws java.io.IOException {
+        RegistromantenimientoDTO objdto = service.actualizarInfo(id, dto, foto, authentication.getName());
         notifyClients();
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", objdto));
     }

@@ -37,6 +37,9 @@ public class VehiculoEntity {
     @Column(name = "NUMEROVIN", nullable = false, unique = true, length = 17)
     private String numerovin;
 
+    @Column(name = "TIPOCOMBUSTIBLE", length = 30)
+    private String tipocombustible;
+
 
 
     @Column(name = "ESTADO", nullable = false, length = 30)
