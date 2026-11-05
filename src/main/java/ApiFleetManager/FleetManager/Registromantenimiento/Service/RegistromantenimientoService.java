@@ -244,8 +244,18 @@ public class RegistromantenimientoService {
 
     @Transactional
     public RegistromantenimientoDTO actualizarParcial(Integer id, Map<String, Object> campos) {
+        return actualizarParcial(id, campos, null);
+    }
+
+    @Transactional
+    public RegistromantenimientoDTO actualizarParcial(Integer id, Map<String, Object> campos, String correoSesion) {
         RegistromantenimientoEntity entidad = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Registro de mantenimiento no encontrado para actualizar con ID: " + id));
+
+        // Los registros anteriores a la columna FK_RESPONSABLE quedan con el usuario que los toca primero.
+        if (entidad.getResponsable() == null) {
+            entidad.setResponsable(resolverResponsable(correoSesion));
+        }
 
         if (campos.containsKey("observaciones") && campos.get("observaciones") != null) {
             entidad.setObservaciones((String) campos.get("observaciones"));

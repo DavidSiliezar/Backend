@@ -98,4 +98,32 @@ class RegistromantenimientoResponsableTest {
         RegistromantenimientoDTO resultado = service.actualizarInfo(11, dto(), null, "tecnico@cocesna.org");
         assertEquals(5, resultado.getFkResponsable());
     }
+
+    @Test
+    @DisplayName("PATCH (completar/denegar) asigna el responsable de la sesión si el registro no tenía")
+    void patchAsignaResponsableFaltante() {
+        RegistromantenimientoEntity existente = new RegistromantenimientoEntity();
+        existente.setFechaentrada(new Date());
+        when(repo.findById(12)).thenReturn(Optional.of(existente));
+
+        RegistromantenimientoDTO resultado = service.actualizarParcial(12, java.util.Map.of("observaciones", "ok"), "tecnico@cocesna.org");
+        assertEquals(5, resultado.getFkResponsable());
+        assertEquals("Carlos Mejia", resultado.getNombreResponsable());
+    }
+
+    @Test
+    @DisplayName("PATCH no reemplaza un responsable ya registrado ni acepta uno enviado en el cuerpo")
+    void patchConservaResponsable() {
+        UsuarioEntity original = new UsuarioEntity();
+        original.setIdUsuario(1);
+        original.setNombre("Original");
+        original.setApellido("Responsable");
+        RegistromantenimientoEntity existente = new RegistromantenimientoEntity();
+        existente.setResponsable(original);
+        existente.setFechaentrada(new Date());
+        when(repo.findById(13)).thenReturn(Optional.of(existente));
+
+        RegistromantenimientoDTO resultado = service.actualizarParcial(13, java.util.Map.of("fkResponsable", 999, "observaciones", "x"), "tecnico@cocesna.org");
+        assertEquals(1, resultado.getFkResponsable());
+    }
 }

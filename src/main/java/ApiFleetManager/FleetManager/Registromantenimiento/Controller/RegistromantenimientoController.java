@@ -89,8 +89,8 @@ public class RegistromantenimientoController {
 
     @PreAuthorize("hasAnyRole('Administrador', 'Técnico de Mantenimiento')")
     @PatchMapping("/{id}")
-    public ResponseEntity<ApiResponse<RegistromantenimientoDTO>> actualizarParcial(@PathVariable Integer id, @RequestBody Map<String, Object> campos) {
-        RegistromantenimientoDTO objdto = service.actualizarParcial(id, campos);
+    public ResponseEntity<ApiResponse<RegistromantenimientoDTO>> actualizarParcial(@PathVariable Integer id, @RequestBody Map<String, Object> campos, org.springframework.security.core.Authentication authentication) {
+        RegistromantenimientoDTO objdto = service.actualizarParcial(id, campos, authentication.getName());
         notifyClients();
         return ResponseEntity.ok(new ApiResponse<>(true, "Actualización parcial completada", objdto));
     }
