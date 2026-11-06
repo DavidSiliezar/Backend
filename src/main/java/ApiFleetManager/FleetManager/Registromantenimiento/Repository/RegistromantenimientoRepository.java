@@ -15,10 +15,10 @@ import java.util.Optional;
 @Repository
 public interface RegistromantenimientoRepository extends JpaRepository<RegistromantenimientoEntity, Integer> {
     
-    @EntityGraph(attributePaths = {"estadoMantenimiento", "prioridad", "vehiculo", "taller", "tipoMantenimiento"})
+    @EntityGraph(attributePaths = {"estadoMantenimiento", "prioridad", "vehiculo", "taller", "tipoMantenimiento", "responsable"})
     Page<RegistromantenimientoEntity> findAll(Pageable pageable);
 
-    @EntityGraph(attributePaths = {"estadoMantenimiento", "prioridad", "vehiculo", "taller", "tipoMantenimiento"})
+    @EntityGraph(attributePaths = {"estadoMantenimiento", "prioridad", "vehiculo", "taller", "tipoMantenimiento", "responsable"})
     Optional<RegistromantenimientoEntity> findById(Integer id);
 
     @Modifying
