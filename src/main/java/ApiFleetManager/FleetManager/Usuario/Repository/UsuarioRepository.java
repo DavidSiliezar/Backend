@@ -30,6 +30,9 @@ public interface UsuarioRepository extends JpaRepository<UsuarioEntity, Integer>
 
     boolean existsByCorreo(String correo);
 
+    @EntityGraph(attributePaths = {"rol"})
+    List<UsuarioEntity> findByRol_NombrerolIn(java.util.Collection<String> nombresRol);
+
     /** Cuenta existente y no dada de baja (ACTIVO = 1). */
     boolean existsByCorreoAndActivo(String correo, Integer activo);
 

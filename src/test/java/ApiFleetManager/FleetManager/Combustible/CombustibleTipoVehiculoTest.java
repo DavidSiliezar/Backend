@@ -33,7 +33,8 @@ class CombustibleTipoVehiculoTest {
         repo = mock(CombustibleRepository.class);
         vehiculoRepo = mock(VehiculoRepository.class);
         usuarioRepo = mock(UsuarioRepository.class);
-        service = new CombustibleService(repo, vehiculoRepo, usuarioRepo, mock(CloudinaryService.class));
+        service = new CombustibleService(repo, vehiculoRepo, usuarioRepo, mock(CloudinaryService.class),
+                mock(ApiFleetManager.FleetManager.Notificacion.Service.NotificacionService.class));
 
         vehiculo = new VehiculoEntity();
         vehiculo.setIdVehiculo(7);

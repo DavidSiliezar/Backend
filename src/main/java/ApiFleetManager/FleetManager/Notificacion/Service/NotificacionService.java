@@ -3,6 +3,7 @@ package ApiFleetManager.FleetManager.Notificacion.Service;
 import ApiFleetManager.FleetManager.Exception.ResourceNotFoundException;
 import ApiFleetManager.FleetManager.Notificacion.DTO.NotificacionDTO;
 import ApiFleetManager.FleetManager.Notificacion.DTO.PushSuscripcionDTO;
+import ApiFleetManager.FleetManager.Notificacion.DTO.SolicitudCreditoDTO;
 import ApiFleetManager.FleetManager.Notificacion.Entity.NotificacionEntity;
 import ApiFleetManager.FleetManager.Notificacion.Entity.PushSuscripcionEntity;
 import ApiFleetManager.FleetManager.Notificacion.Repository.NotificacionRepository;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /** Bandeja de notificaciones por usuario + envio push a sus dispositivos suscritos. */
@@ -34,6 +36,63 @@ public class NotificacionService {
         this.pushRepo = pushRepo;
         this.usuarioRepo = usuarioRepo;
         this.push = push;
+    }
+
+    // ------------------------------------------------------------------ avisos de conductores a gestion
+
+    /** Roles que reciben los avisos de los conductores (edicion de galonaje y solicitud de creditos). */
+    public static final List<String> ROLES_GESTION = List.of("Administrador", "Técnico de Mantenimiento");
+
+    public static final String TIPO_EDICION_GALONAJE = "EDICION_GALONAJE";
+    public static final String TIPO_SOLICITUD_CREDITO = "SOLICITUD_CREDITO";
+
+    /** Pagina de la web donde el administrador y el tecnico revisan el combustible. */
+    private static final String URL_COMBUSTIBLE = "combustible.html";
+
+    /**
+     * Envia el aviso a cada Administrador y Tecnico de Mantenimiento activo (bandeja + push).
+     * @return cuantos usuarios lo recibieron.
+     */
+    @Transactional
+    public int notificarGestion(String tipo, String titulo, String mensaje) {
+        int enviados = 0;
+        for (UsuarioEntity destino : usuarioRepo.findByRol_NombrerolIn(ROLES_GESTION)) {
+            if (notificar(destino, tipo, titulo, mensaje, URL_COMBUSTIBLE, null).isPresent()) enviados++;
+        }
+        return enviados;
+    }
+
+    /** El conductor pide creditos de combustible: monto, galones o ambos; no depende de su saldo. */
+    @Transactional
+    public int solicitarCredito(SolicitudCreditoDTO dto, String correo) {
+        boolean tieneMonto = dto.getMonto() != null && dto.getMonto() > 0;
+        boolean tieneGalones = dto.getGalones() != null && dto.getGalones() > 0;
+        if (!tieneMonto && !tieneGalones) {
+            throw new IllegalArgumentException("Indica el monto o la cantidad de galones que necesitas");
+        }
+        UsuarioEntity conductor = usuario(correo);
+
+        StringBuilder pedido = new StringBuilder();
+        if (tieneGalones) pedido.append(String.format(Locale.US, "%.2f gal", dto.getGalones()));
+        if (tieneMonto) {
+            if (pedido.length() > 0) pedido.append(" / ");
+            pedido.append(String.format(Locale.US, "$%.2f", dto.getMonto()));
+        }
+        String mensaje = nombreCompleto(conductor) + " solicita créditos de combustible: " + pedido + ".";
+        if (dto.getMotivo() != null && !dto.getMotivo().isBlank()) {
+            mensaje += " Motivo: " + dto.getMotivo().trim();
+        }
+        return notificarGestion(TIPO_SOLICITUD_CREDITO, "Solicitud de créditos de combustible", mensaje);
+    }
+
+    public UsuarioEntity usuarioPorCorreo(String correo) {
+        return usuario(correo);
+    }
+
+    public static String nombreCompleto(UsuarioEntity u) {
+        if (u == null) return "Un conductor";
+        String nombre = ((u.getNombre() == null ? "" : u.getNombre()) + " " + (u.getApellido() == null ? "" : u.getApellido())).trim();
+        return nombre.isEmpty() ? "Un conductor" : nombre;
     }
 
     // ------------------------------------------------------------------ envio

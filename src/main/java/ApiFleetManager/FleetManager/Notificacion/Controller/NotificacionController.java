@@ -2,6 +2,7 @@ package ApiFleetManager.FleetManager.Notificacion.Controller;
 
 import ApiFleetManager.FleetManager.Notificacion.DTO.NotificacionDTO;
 import ApiFleetManager.FleetManager.Notificacion.DTO.PushSuscripcionDTO;
+import ApiFleetManager.FleetManager.Notificacion.DTO.SolicitudCreditoDTO;
 import ApiFleetManager.FleetManager.Notificacion.Service.NotificacionService;
 import ApiFleetManager.FleetManager.Response.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -52,6 +53,16 @@ public class NotificacionController {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("marcadas", service.marcarTodasLeidas(auth.getName()));
         return ResponseEntity.ok(new ApiResponse<>(true, "Notificaciones leídas", r));
+    }
+
+    /** El conductor pide creditos de combustible; se avisa al administrador y al tecnico. Sin minimo de galonaje. */
+    @PreAuthorize("hasRole('Conductor')")
+    @PostMapping("/notificaciones/solicitud-credito")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> solicitarCredito(
+            @Valid @RequestBody SolicitudCreditoDTO dto, Authentication auth) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("avisados", service.solicitarCredito(dto, auth.getName()));
+        return ResponseEntity.ok(new ApiResponse<>(true, "Solicitud enviada al administrador y al técnico de mantenimiento", r));
     }
 
     // ------------------------------------------------------------------ push

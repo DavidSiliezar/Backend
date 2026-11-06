@@ -26,18 +26,21 @@ public class CombustibleService {
     private final ApiFleetManager.FleetManager.Vehiculo.Repository.VehiculoRepository vehiculoRepo;
     private final ApiFleetManager.FleetManager.Usuario.Repository.UsuarioRepository usuarioRepo;
     private final CloudinaryService cloudinaryService;
+    private final ApiFleetManager.FleetManager.Notificacion.Service.NotificacionService notificacionService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ApiFleetManager.FleetManager.Gasolinera.Repository.GasolineraRepository gasolineraRepo;
 
-    public CombustibleService(CombustibleRepository repo, 
+    public CombustibleService(CombustibleRepository repo,
                               ApiFleetManager.FleetManager.Vehiculo.Repository.VehiculoRepository vehiculoRepo,
-                              ApiFleetManager.FleetManager.Usuario.Repository.UsuarioRepository usuarioRepo, 
-                              CloudinaryService cloudinaryService) {
+                              ApiFleetManager.FleetManager.Usuario.Repository.UsuarioRepository usuarioRepo,
+                              CloudinaryService cloudinaryService,
+                              ApiFleetManager.FleetManager.Notificacion.Service.NotificacionService notificacionService) {
         this.repo = repo;
         this.vehiculoRepo = vehiculoRepo;
         this.usuarioRepo = usuarioRepo;
         this.cloudinaryService = cloudinaryService;
+        this.notificacionService = notificacionService;
     }
 
     private void validarTipoCombustibleVehiculo(ApiFleetManager.FleetManager.Vehiculo.Entity.VehiculoEntity vehiculo, String tipoCarga) {
@@ -285,6 +288,52 @@ public class CombustibleService {
 
         CombustibleEntity datosGuardados = repo.save(entidad);
         return convertirADTO(datosGuardados);
+    }
+
+    /**
+     * El conductor corrige los galones de una de sus propias cargas. El costo pagado no cambia.
+     * Se avisa al Administrador y al Tecnico de Mantenimiento con el valor anterior y el nuevo.
+     */
+    @Transactional
+    public CombustibleDTO editarGalonajeConductor(Integer id, ApiFleetManager.FleetManager.Notificacion.DTO.EdicionGalonajeDTO dto, String correo) {
+        CombustibleEntity entidad = repo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Registro de combustible no encontrado con ID: " + id));
+        ApiFleetManager.FleetManager.Usuario.Entity.UsuarioEntity conductor = notificacionService.usuarioPorCorreo(correo);
+        if (entidad.getUsuario() == null || !entidad.getUsuario().getIdUsuario().equals(conductor.getIdUsuario())) {
+            throw new org.springframework.security.access.AccessDeniedException("Solo puedes editar tus propias cargas de combustible");
+        }
+        if ("Rechazado".equalsIgnoreCase(entidad.getEstado())) {
+            throw new IllegalArgumentException("No se puede editar una carga rechazada");
+        }
+        double anterior = entidad.getGalonestotales() == null ? 0 : entidad.getGalonestotales();
+        double nuevo = Math.round(dto.getGalones() * 100.0) / 100.0;
+        if (Math.abs(anterior - nuevo) < 0.005) {
+            throw new IllegalArgumentException("El galonaje nuevo es igual al registrado");
+        }
+        entidad.setGalonestotales(nuevo);
+        CombustibleEntity guardado = repo.save(entidad);
+
+        String placa = entidad.getVehiculo() != null ? entidad.getVehiculo().getPlaca() : null;
+        String fecha = entidad.getFechacarga() != null
+                ? new java.text.SimpleDateFormat("dd/MM/yyyy").format(entidad.getFechacarga()) : null;
+        StringBuilder detalle = new StringBuilder();
+        if (entidad.getEstacion() != null && !entidad.getEstacion().isBlank()) detalle.append(entidad.getEstacion());
+        if (fecha != null) detalle.append(detalle.length() > 0 ? ", " : "").append(fecha);
+        if (placa != null) detalle.append(detalle.length() > 0 ? ", " : "").append("vehículo ").append(placa);
+
+        String mensaje = String.format(java.util.Locale.US,
+                "%s cambió el galonaje de la carga #%d%s: de %.2f gal a %.2f gal.",
+                ApiFleetManager.FleetManager.Notificacion.Service.NotificacionService.nombreCompleto(conductor),
+                entidad.getIdCombustible(),
+                detalle.length() > 0 ? " (" + detalle + ")" : "",
+                anterior, nuevo);
+        if (dto.getMotivo() != null && !dto.getMotivo().isBlank()) {
+            mensaje += " Motivo: " + dto.getMotivo().trim();
+        }
+        notificacionService.notificarGestion(
+                ApiFleetManager.FleetManager.Notificacion.Service.NotificacionService.TIPO_EDICION_GALONAJE,
+                "Galonaje editado por conductor", mensaje);
+        return convertirADTO(guardado);
     }
 
     private void validarEstadoRechazo(String estado, String motivoRechazo) {
