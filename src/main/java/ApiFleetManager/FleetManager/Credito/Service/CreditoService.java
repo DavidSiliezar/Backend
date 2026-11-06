@@ -22,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.text.Normalizer;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -42,8 +41,8 @@ import java.util.stream.Collectors;
  * Credito efectivo de un vehiculo en un mes:
  *  1) la fila de ese mes ("asignado");
  *  2) si no hay, la fila del mes anterior mas reciente ("heredado");
- *  3) si tampoco hay: Combustible usa el valor por defecto segun el tipo de vehiculo ("predeterminado")
- *     y Mantenimiento queda en 0 ("sin_asignar").
+ *  3) si tampoco hay: queda en 0.00 ("sin_asignar"). Ningun tipo de credito se asigna por defecto: el credito de
+ *     combustible es opcional y solo existe si alguien lo asigna.
  */
 @Slf4j
 @Service
@@ -55,7 +54,6 @@ public class CreditoService {
 
     static final String ORIGEN_ASIGNADO = "asignado";
     static final String ORIGEN_HEREDADO = "heredado";
-    static final String ORIGEN_PREDETERMINADO = "predeterminado";
     static final String ORIGEN_SIN_ASIGNAR = "sin_asignar";
 
     private static final BigDecimal MONTO_MAXIMO = new BigDecimal("999999.99");
@@ -241,14 +239,6 @@ public class CreditoService {
         return YearMonth.parse(p);
     }
 
-    /** Valor por defecto del credito de combustible segun el tipo de vehiculo (misma regla historica del sistema). */
-    public static BigDecimal montoPredeterminadoCombustible(String nombreTipo) {
-        String t = sinAcentos(nombreTipo);
-        if (t.contains("camion")) return new BigDecimal("400.00");
-        if (t.contains("pickup") || t.contains("pick up") || t.contains("pick-up")) return new BigDecimal("200.00");
-        return new BigDecimal("150.00");
-    }
-
     static void validarMonto(BigDecimal monto) {
         if (monto == null) {
             throw new IllegalArgumentException("El monto del crédito es obligatorio");
@@ -277,10 +267,6 @@ public class CreditoService {
                 String origen = entrada.getKey().equals(periodo) ? ORIGEN_ASIGNADO : ORIGEN_HEREDADO;
                 return new Resuelto(entrada.getValue().getMonto(), origen, entrada.getValue());
             }
-        }
-        if (COMBUSTIBLE.equals(tipo)) {
-            String nombreTipo = v.getTipo() != null ? v.getTipo().getNombretipo() : null;
-            return new Resuelto(montoPredeterminadoCombustible(nombreTipo), ORIGEN_PREDETERMINADO, null);
         }
         return new Resuelto(BigDecimal.ZERO.setScale(2), ORIGEN_SIN_ASIGNAR, null);
     }
@@ -390,10 +376,4 @@ public class CreditoService {
         return "%" + b + "%";
     }
 
-    private static String sinAcentos(String texto) {
-        if (texto == null) return "";
-        return Normalizer.normalize(texto, Normalizer.Form.NFD)
-                .replaceAll("\\p{M}", "")
-                .toLowerCase(Locale.ROOT);
-    }
 }

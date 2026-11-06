@@ -77,18 +77,6 @@ public class AsignacionvehiculoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Vehiculo no encontrado con id " + jsonData.getFkVehiculo()));
             objEntity.setVehiculo(vehiculo);
             
-            if (objEntity.getPresupuestoMensual() == null && vehiculo.getTipo() != null) {
-                String tipoNombre = vehiculo.getTipo().getNombretipo().toLowerCase();
-                if (tipoNombre.contains("camion") || tipoNombre.contains("camin") || tipoNombre.contains("camión")) {
-                    objEntity.setPresupuestoMensual(400.0);
-                } else if (tipoNombre.contains("pickup") || tipoNombre.contains("pick up") || tipoNombre.contains("pick-up")) {
-                    objEntity.setPresupuestoMensual(200.0);
-                } else if (tipoNombre.contains("sedan") || tipoNombre.contains("sedn") || tipoNombre.contains("sedán")) {
-                    objEntity.setPresupuestoMensual(150.0);
-                } else {
-                    objEntity.setPresupuestoMensual(150.0);
-                }
-            }
         }
         return objEntity;
     }
