@@ -39,7 +39,7 @@ class MigracionFallasSqlTest {
 
     @Test
     void laMigracionCreaLaTablaConSusRestricciones() throws Exception {
-        String sql = Files.readString(Path.of("MIGRACION_FALLAS.sql"), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        String sql = Files.readString(Path.of("src/test/resources/sql/MIGRACION_FALLAS.sql"), StandardCharsets.UTF_8).replace("\r\n", "\n");
         String ddl = extraerDdl(sql, "CREATE TABLE TBL_FALLA(");
 
         try (Connection c = DriverManager.getConnection("jdbc:h2:mem:migracion_fallas;MODE=Oracle;DB_CLOSE_DELAY=-1");

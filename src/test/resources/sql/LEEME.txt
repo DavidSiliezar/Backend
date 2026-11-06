@@ -1,0 +1,3 @@
+Copias de referencia de los scripts de migracion que prueban MigracionCreditosSqlTest y MigracionFallasSqlTest
+(se ejecutan sobre H2 en modo Oracle). Los scripts de produccion viven FUERA del repositorio (DATABASE_COCESNA):
+si se cambia uno alli, actualizar tambien su copia aqui para que la prueba siga verificando el script real.
