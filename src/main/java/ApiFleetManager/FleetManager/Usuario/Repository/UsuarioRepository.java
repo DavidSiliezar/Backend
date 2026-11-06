@@ -29,4 +29,7 @@ public interface UsuarioRepository extends JpaRepository<UsuarioEntity, Integer>
     Optional<UsuarioEntity> findByCorreoIgnoreCase(String correo);
 
     boolean existsByCorreo(String correo);
+
+    @EntityGraph(attributePaths = {"rol"})
+    List<UsuarioEntity> findByRol_NombrerolIn(java.util.Collection<String> nombresRol);
 }
