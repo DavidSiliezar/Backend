@@ -172,9 +172,9 @@ class FallaRepositoryTest {
     @Test
     @DisplayName("Mis reportes y el detalle traen las relaciones ya cargadas")
     void relacionesCargadas() {
-        List<FallaEntity> mias = repo.findByUsuarioId(conductor.getIdUsuario());
-        assertEquals(3, mias.size());
-        assertEquals("MOTOR", mias.get(0).getCategoria());
+        List<FallaEntity> propias = repo.findByUsuarioId(conductor.getIdUsuario());
+        assertEquals(3, propias.size());
+        assertEquals("MOTOR", propias.get(0).getCategoria());
         em.clear();
 
         FallaEntity f = repo.findAll(PageRequest.of(0, 5, Sort.by("idFalla"))).getContent().get(0);

@@ -2,7 +2,7 @@ package ApiFleetManager.FleetManager.Notificacion.DTO;
 
 import lombok.Data;
 
-import java.time.LocalDateTime;
+import java.util.Date;
 
 @Data
 public class NotificacionDTO {
@@ -10,9 +10,7 @@ public class NotificacionDTO {
     private String tipo;
     private String titulo;
     private String mensaje;
-    private Integer idReferencia;
-    private boolean leida;
-    private LocalDateTime fecha;
-    private Integer fkUsuarioOrigen;
-    private String nombreOrigen;
+    private String url;
+    private Boolean leida;
+    private Date fechaCreacion;
 }

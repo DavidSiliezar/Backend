@@ -51,6 +51,8 @@ public class CombustibleDTO {
     private String placaVehiculo;
     private String nombreConductor;
     private String estacion;
+    /** Gasolinera del catalogo (opcional). Si viene, "estacion" se toma de su nombre. */
+    private Integer fkGasolinera;
     private String marcaVehiculo;
     private String modeloVehiculo;
     private Double kilometrajeVehiculo;

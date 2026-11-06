@@ -17,7 +17,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
+import ApiFleetManager.FleetManager.Notificacion.Repository.PushSuscripcionRepository;
+import ApiFleetManager.FleetManager.Notificacion.Service.PushService;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Date;
@@ -54,7 +55,8 @@ class EdicionGalonajeYSolicitudTest {
         combustibleRepo = mock(CombustibleRepository.class);
         usuarioRepo = mock(UsuarioRepository.class);
         notificacionRepo = mock(NotificacionRepository.class);
-        notificacionService = new NotificacionService(notificacionRepo, usuarioRepo, mock(SimpMessagingTemplate.class));
+        notificacionService = new NotificacionService(notificacionRepo, mock(PushSuscripcionRepository.class), usuarioRepo, mock(PushService.class));
+        when(notificacionRepo.save(any(NotificacionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         combustibleService = new CombustibleService(combustibleRepo, mock(VehiculoRepository.class), usuarioRepo,
                 mock(CloudinaryService.class), notificacionService);
 
@@ -101,11 +103,10 @@ class EdicionGalonajeYSolicitudTest {
         ArgumentCaptor<NotificacionEntity> captor = ArgumentCaptor.forClass(NotificacionEntity.class);
         verify(notificacionRepo, times(2)).save(captor.capture());
         List<NotificacionEntity> avisos = captor.getAllValues();
-        assertEquals(List.of(admin, tecnico), avisos.stream().map(NotificacionEntity::getDestino).toList());
+        assertEquals(List.of(admin, tecnico), avisos.stream().map(NotificacionEntity::getUsuario).toList());
         NotificacionEntity aviso = avisos.get(0);
         assertEquals(NotificacionService.TIPO_EDICION_GALONAJE, aviso.getTipo());
-        assertEquals(12, aviso.getIdReferencia());
-        assertSame(conductor, aviso.getOrigen());
+        assertEquals("combustible.html", aviso.getUrl());
         assertTrue(aviso.getMensaje().contains("Ana Lopez"), aviso.getMensaje());
         assertTrue(aviso.getMensaje().contains("de 10.00 gal a 12.50 gal"), aviso.getMensaje());
         assertTrue(aviso.getMensaje().contains("P123-456"), aviso.getMensaje());

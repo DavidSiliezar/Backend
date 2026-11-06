@@ -16,4 +16,6 @@ public class AuthResponseDTO {
     private Integer idRol;
     private String nombreRol;
     private String token;
+    /** Pantallas web habilitadas para el usuario (efectivas segun su rol). */
+    private java.util.List<String> interfaces;
 }

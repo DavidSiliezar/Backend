@@ -75,6 +75,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     return;
                 }
 
+                if (!usuarioRepository.existsByCorreoAndActivo(username, 1)) {
+                    response.setHeader("Set-Cookie", "authToken=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None");
+                    sendError(response, "Tu cuenta está desactivada. Contacta al administrador.", HttpServletResponse.SC_UNAUTHORIZED);
+                    return;
+                }
+
                 String role = jwtService.extractRole(token);
 
                 if (SecurityContextHolder.getContext().getAuthentication() == null) {

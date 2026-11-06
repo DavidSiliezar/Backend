@@ -23,6 +23,24 @@ public class RegistromantenimientoController {
 
     private final org.springframework.messaging.simp.SimpMessagingTemplate messagingTemplate;
 
+    private ApiFleetManager.FleetManager.Notificacion.Service.MantenimientoRecordatorioService recordatorios;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setRecordatorios(ApiFleetManager.FleetManager.Notificacion.Service.MantenimientoRecordatorioService recordatorios) {
+        this.recordatorios = recordatorios;
+    }
+
+    /** Avisa a los conductores de la unidad cuando hay (o se reprograma) un mantenimiento en estado Programado. */
+    private void avisarProgramacion(Integer idRegistro) {
+        if (recordatorios == null || idRegistro == null) return;
+        try {
+            recordatorios.notificarProgramacion(idRegistro);
+        } catch (Exception e) {
+            // el aviso nunca debe impedir guardar el mantenimiento
+            org.slf4j.LoggerFactory.getLogger(RegistromantenimientoController.class).warn("No se pudo notificar la programacion {}: {}", idRegistro, e.getMessage());
+        }
+    }
+
     public RegistromantenimientoController(RegistromantenimientoService service, org.springframework.messaging.simp.SimpMessagingTemplate messagingTemplate) {
         this.service = service;
         this.messagingTemplate = messagingTemplate;
@@ -37,6 +55,7 @@ public class RegistromantenimientoController {
     public ResponseEntity<ApiResponse<RegistromantenimientoDTO>> crear(@Valid @RequestPart("datos") RegistromantenimientoDTO json, @RequestPart(value = "foto", required = false) org.springframework.web.multipart.MultipartFile foto, org.springframework.security.core.Authentication authentication) throws java.io.IOException {
         RegistromantenimientoDTO objDTO = service.insertarDatos(json, foto, authentication.getName());
         notifyClients();
+        avisarProgramacion(objDTO.getIdRegistromantenimiento());
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato ingresado exitosamente", objDTO));
     }
 
@@ -64,6 +83,15 @@ public class RegistromantenimientoController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Conteo de reparaciones completadas", conteo));
     }
 
+    /** Mantenimientos programados de hoy a los proximos N dias; con incluirVencidos suma los de los ultimos 60 dias sin atender. */
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping("/proximos")
+    public ResponseEntity<ApiResponse<java.util.List<RegistromantenimientoDTO>>> proximos(
+            @RequestParam(defaultValue = "7") int dias,
+            @RequestParam(defaultValue = "false") boolean incluirVencidos) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.proximos(dias, incluirVencidos)));
+    }
+
     @PreAuthorize("isAuthenticated()")
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<RegistromantenimientoDTO>> obtenerPorId(@PathVariable Integer id) {
@@ -84,6 +112,7 @@ public class RegistromantenimientoController {
     public ResponseEntity<ApiResponse<RegistromantenimientoDTO>> actualizar(@PathVariable Integer id, @Valid @RequestPart("datos") RegistromantenimientoDTO dto, @RequestPart(value = "foto", required = false) org.springframework.web.multipart.MultipartFile foto, org.springframework.security.core.Authentication authentication) throws java.io.IOException {
         RegistromantenimientoDTO objdto = service.actualizarInfo(id, dto, foto, authentication.getName());
         notifyClients();
+        avisarProgramacion(id);
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", objdto));
     }
 
@@ -92,6 +121,7 @@ public class RegistromantenimientoController {
     public ResponseEntity<ApiResponse<RegistromantenimientoDTO>> actualizarParcial(@PathVariable Integer id, @RequestBody Map<String, Object> campos, org.springframework.security.core.Authentication authentication) {
         RegistromantenimientoDTO objdto = service.actualizarParcial(id, campos, authentication.getName());
         notifyClients();
+        avisarProgramacion(id);
         return ResponseEntity.ok(new ApiResponse<>(true, "Actualización parcial completada", objdto));
     }
 }

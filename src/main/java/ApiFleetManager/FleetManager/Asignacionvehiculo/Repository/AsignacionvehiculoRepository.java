@@ -26,6 +26,10 @@ public interface AsignacionvehiculoRepository extends JpaRepository<Asignacionve
     @Query("SELECT a FROM AsignacionvehiculoEntity a WHERE a.usuario.idUsuario = :idUsuario ORDER BY a.idAsignacion DESC")
     List<AsignacionvehiculoEntity> findByUsuarioId(@Param("idUsuario") Integer idUsuario);
 
+    @EntityGraph(attributePaths = {"vehiculo", "usuario", "usuario.rol"})
+    @Query("SELECT a FROM AsignacionvehiculoEntity a WHERE a.vehiculo.idVehiculo = :idVehiculo ORDER BY a.idAsignacion DESC")
+    List<AsignacionvehiculoEntity> findByVehiculoId(@Param("idVehiculo") Integer idVehiculo);
+
     @Modifying
     @Query("DELETE FROM AsignacionvehiculoEntity a WHERE a.vehiculo.idVehiculo = :idVehiculo")
     void deleteByVehiculoId(@Param("idVehiculo") Integer idVehiculo);

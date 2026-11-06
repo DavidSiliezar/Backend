@@ -123,6 +123,11 @@ public class AuthController {
         }
 
         UsuarioEntity usuario = usuarioOpt.get();
+        if (usuario.getActivo() != null && usuario.getActivo() == 0) {
+            ResponseCookie emptyCookie = construirCookieSesion(request, "", 0);
+            response.addHeader("Set-Cookie", emptyCookie.toString());
+            return ResponseEntity.status(401).body(new ApiResponse<>(false, "Tu cuenta está desactivada. Contacta al administrador.", null));
+        }
         boolean esClienteWeb = "web".equalsIgnoreCase(request.getHeader("X-Client-Platform"));
         if (esClienteWeb && usuario.getRol() != null && "Conductor".equalsIgnoreCase(usuario.getRol().getNombrerol().trim())) {
             ResponseCookie emptyCookie = construirCookieSesion(request, "", 0);
@@ -137,6 +142,7 @@ public class AuthController {
         responseDTO.setNombreRol(usuario.getRol() != null ? usuario.getRol().getNombrerol() : "");
         responseDTO.setIdRol(usuario.getRol() != null ? usuario.getRol().getIdRol() : null);
         responseDTO.setIdUsuario(usuario.getIdUsuario());
+        responseDTO.setInterfaces(ApiFleetManager.FleetManager.Usuario.InterfacesWeb.efectivas(responseDTO.getNombreRol(), usuario.getInterfaces()));
         responseDTO.setToken(null);
 
         return ResponseEntity.ok(new ApiResponse<>(true, "Sesion activa", responseDTO));

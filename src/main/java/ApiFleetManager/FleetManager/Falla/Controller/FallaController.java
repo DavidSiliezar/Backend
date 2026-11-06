@@ -57,9 +57,9 @@ public class FallaController {
 
     /** Reportes del propio usuario autenticado. */
     @PreAuthorize("isAuthenticated()")
-    @GetMapping("/mias")
-    public ResponseEntity<ApiResponse<List<FallaDTO>>> mias(Authentication authentication) {
-        return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.listarMias(authentication.getName())));
+    @GetMapping("/propias")
+    public ResponseEntity<ApiResponse<List<FallaDTO>>> propias(Authentication authentication) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.listarPropias(authentication.getName())));
     }
 
     @PreAuthorize(ROLES_GESTION)
