@@ -248,6 +248,37 @@ class FallaServiceTest {
     }
 
     @Test
+    @DisplayName("Una categoría creada por el usuario sin fallas se puede eliminar")
+    void eliminaCategoriaSinUso() {
+        var entidad = new ApiFleetManager.FleetManager.Falla.Entity.CategoriaFallaEntity();
+        entidad.setClave("SUSPENSION");
+        entidad.setNombre("Suspensión");
+        when(categoriaRepo.findByClave("SUSPENSION")).thenReturn(Optional.of(entidad));
+        when(repo.countByCategoria("SUSPENSION")).thenReturn(0L);
+
+        service.eliminarCategoria("suspension");
+
+        verify(categoriaRepo).delete(entidad);
+    }
+
+    @Test
+    @DisplayName("No se elimina una categoría que ya tiene fallas ni una inicial; una inexistente responde no encontrada")
+    void noEliminaCategoriaEnUsoInicialOInexistente() {
+        var entidad = new ApiFleetManager.FleetManager.Falla.Entity.CategoriaFallaEntity();
+        entidad.setClave("SUSPENSION");
+        entidad.setNombre("Suspensión");
+        when(categoriaRepo.findByClave("SUSPENSION")).thenReturn(Optional.of(entidad));
+        when(repo.countByCategoria("SUSPENSION")).thenReturn(3L);
+
+        var enUso = assertThrows(IllegalArgumentException.class, () -> service.eliminarCategoria("SUSPENSION"));
+        assertTrue(enUso.getMessage().contains("3 fallas"));
+        assertThrows(IllegalArgumentException.class, () -> service.eliminarCategoria("MOTOR"));
+        when(categoriaRepo.findByClave("FANTASMA")).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> service.eliminarCategoria("fantasma"));
+        verify(categoriaRepo, never()).delete(any());
+    }
+
+    @Test
     @DisplayName("La clave de una categoría larga se recorta a 30 caracteres")
     void claveLargaSeRecorta() {
         String clave = FallaService.claveDeCategoria("Sistema de refrigeración del motor principal");

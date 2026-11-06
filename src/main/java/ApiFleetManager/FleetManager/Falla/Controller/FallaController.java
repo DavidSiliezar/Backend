@@ -100,6 +100,14 @@ public class FallaController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Categoría creada exitosamente", creada));
     }
 
+    @PreAuthorize(ROLES_GESTION)
+    @DeleteMapping("/categorias/{clave}")
+    public ResponseEntity<ApiResponse<Void>> eliminarCategoria(@PathVariable String clave) {
+        service.eliminarCategoria(clave);
+        notifyClients();
+        return ResponseEntity.ok(new ApiResponse<>(true, "Categoría eliminada exitosamente", null));
+    }
+
     @PreAuthorize("isAuthenticated()")
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<FallaDTO>> obtenerPorId(@PathVariable Integer id, Authentication authentication) {

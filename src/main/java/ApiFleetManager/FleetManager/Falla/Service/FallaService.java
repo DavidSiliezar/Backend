@@ -81,6 +81,26 @@ public class FallaService {
         return lista;
     }
 
+    /**
+     * Elimina una categoría creada por el usuario. Las iniciales no se eliminan (siempre son válidas) y una categoría
+     * que ya tiene fallas tampoco, para no dejar reportes con una categoría que ya no existe en el catálogo.
+     */
+    @Transactional
+    public void eliminarCategoria(String clave) {
+        String k = clave == null ? "" : clave.trim().toUpperCase(Locale.ROOT);
+        if (CATEGORIAS_BASE.contains(k)) {
+            throw new IllegalArgumentException("Las categorías iniciales no se pueden eliminar.");
+        }
+        CategoriaFallaEntity categoria = categoriaRepo.findByClave(k)
+                .orElseThrow(() -> new ResourceNotFoundException("Categoría no encontrada: " + clave));
+        long enUso = repo.countByCategoria(k);
+        if (enUso > 0) {
+            throw new IllegalArgumentException("No se puede eliminar «" + categoria.getNombre() + "»: "
+                    + enUso + (enUso == 1 ? " falla la usa" : " fallas la usan") + ".");
+        }
+        categoriaRepo.delete(categoria);
+    }
+
     @Transactional
     public CategoriaFallaDTO crearCategoria(String nombre) {
         String limpio = nombre == null ? "" : nombre.trim().replaceAll("\\s+", " ");

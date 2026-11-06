@@ -34,5 +34,8 @@ public interface FallaRepository extends JpaRepository<FallaEntity, Integer>, Jp
 
     long countByEstado(String estado);
 
+    /** Cuántas fallas usan una categoría (una categoría en uso no se puede eliminar). */
+    long countByCategoria(String categoria);
+
     long countByEstadoInAndGravedadIn(Collection<String> estados, Collection<String> gravedades);
 }
