@@ -122,14 +122,16 @@ class CreditoServiceTest {
         return new BigDecimal(valor);
     }
 
-    // ---------------------------------------------------------------- valores por defecto
+    // ---------------------------------------------------------------- sin credito por defecto
 
     @Test
-    void combustibleUsaValorPorDefectoSegunTipoDeVehiculo() {
-        assertEquals(0, bd("400").compareTo(fila("Combustible", actual, camion).getMonto()));
-        assertEquals(0, bd("200").compareTo(fila("Combustible", actual, pickup).getMonto()));
-        assertEquals(0, bd("150").compareTo(fila("Combustible", actual, sedan).getMonto()));
-        assertEquals("predeterminado", fila("Combustible", actual, camion).getOrigen());
+    void combustibleSinAsignarEmpiezaEnCeroSinImportarElTipoDeVehiculo() {
+        for (VehiculoEntity v : java.util.List.of(camion, pickup, sedan)) {
+            CreditoVehiculoDTO dto = fila("Combustible", actual, v);
+            assertEquals(0, BigDecimal.ZERO.compareTo(dto.getMonto()));
+            assertEquals("sin_asignar", dto.getOrigen());
+            assertEquals(0, BigDecimal.ZERO.compareTo(dto.getDisponible()));
+        }
     }
 
     @Test
@@ -137,17 +139,6 @@ class CreditoServiceTest {
         CreditoVehiculoDTO dto = fila("Mantenimiento", actual, camion);
         assertEquals(0, BigDecimal.ZERO.compareTo(dto.getMonto()));
         assertEquals("sin_asignar", dto.getOrigen());
-    }
-
-    @Test
-    void valorPorDefectoReconocePalabrasConAcento() {
-        assertEquals(0, bd("400").compareTo(CreditoService.montoPredeterminadoCombustible("Camión")));
-        assertEquals(0, bd("400").compareTo(CreditoService.montoPredeterminadoCombustible("CAMION")));
-        assertEquals(0, bd("200").compareTo(CreditoService.montoPredeterminadoCombustible("Pick-up")));
-        assertEquals(0, bd("150").compareTo(CreditoService.montoPredeterminadoCombustible("Sedán")));
-        assertEquals(0, bd("150").compareTo(CreditoService.montoPredeterminadoCombustible(null)));
-        // Regla historica de AsignacionvehiculoService: cualquier nombre que contenga "camion" (incluida "Camioneta") es 400.
-        assertEquals(0, bd("400").compareTo(CreditoService.montoPredeterminadoCombustible("Camioneta")));
     }
 
     // ---------------------------------------------------------------- asignar / editar / herencia
@@ -293,6 +284,7 @@ class CreditoServiceTest {
 
     @Test
     void soloLasCargasAprobadasDeCombustibleCuentanComoGasto() {
+        service.asignar("Combustible", pickup.getIdVehiculo(), actual, bd("200"), "admin@test.com");
         cargar(pickup, "Aprobado", "40.00");
         cargar(pickup, "Aprobado", "10.50");
         cargar(pickup, "Pendiente", "99.00");
@@ -361,10 +353,18 @@ class CreditoServiceTest {
     }
 
     @Test
-    void resumenDeCombustibleIncluyeValoresPorDefectoDeTodaLaFlota() {
-        List<CreditoResumenMesDTO> resumen = service.resumenAnual("Combustible", YearMonth.now().getYear());
-        // camion 400 + pickup 200 + sedan 150
-        resumen.forEach(m -> assertEquals(0, bd("750").compareTo(m.getAsignado()), "mes " + m.getMes()));
+    void resumenDeCombustibleSoloSumaLoQueSeAsigno() {
+        int anio = YearMonth.now().getYear();
+        // Sin asignaciones no hay credito de combustible: todos los meses en cero
+        service.resumenAnual("Combustible", anio).forEach(m -> assertEquals(0, BigDecimal.ZERO.compareTo(m.getAsignado()), "mes " + m.getMes()));
+
+        service.asignar("Combustible", camion.getIdVehiculo(), actual, bd("400"), "admin@test.com");
+        service.asignar("Combustible", pickup.getIdVehiculo(), actual, bd("200"), "admin@test.com");
+        int mesActual = YearMonth.now().getMonthValue();
+        for (CreditoResumenMesDTO m : service.resumenAnual("Combustible", anio)) {
+            BigDecimal esperado = m.getMes() >= mesActual ? bd("600") : BigDecimal.ZERO;
+            assertEquals(0, esperado.compareTo(m.getAsignado()), "mes " + m.getMes());
+        }
     }
 
     @Test
@@ -383,8 +383,8 @@ class CreditoServiceTest {
         CreditoVigenteDTO c = vigentes.stream().filter(v -> v.getIdVehiculo().equals(camion.getIdVehiculo())).findFirst().orElseThrow();
         assertEquals(0, bd("640").compareTo(c.getMantenimiento()));
         assertEquals("asignado", c.getOrigenMantenimiento());
-        assertEquals(0, bd("400").compareTo(c.getCombustible()));
-        assertEquals("predeterminado", c.getOrigenCombustible());
+        assertEquals(0, BigDecimal.ZERO.compareTo(c.getCombustible()));
+        assertEquals("sin_asignar", c.getOrigenCombustible());
 
         CreditoVigenteDTO p = vigentes.stream().filter(v -> v.getIdVehiculo().equals(pickup.getIdVehiculo())).findFirst().orElseThrow();
         assertEquals("sin_asignar", p.getOrigenMantenimiento());
@@ -419,8 +419,10 @@ class CreditoServiceTest {
         assertEquals(0, bd("300").compareTo(resumen.get(0).getGastado()));
         assertEquals("Toyota", resumen.get(0).getMarca());
 
-        // Combustible: todos tienen valor por defecto, asi que aparecen los 3
-        assertEquals(3, service.resumenPorVehiculo("Combustible", actual).size());
+        // Combustible: ninguno tiene credito ni gasto este mes, asi que no aparece nadie; con un credito asignado aparece solo ese
+        assertTrue(service.resumenPorVehiculo("Combustible", actual).isEmpty());
+        service.asignar("Combustible", camion.getIdVehiculo(), actual, bd("120"), "admin@test.com");
+        assertEquals(List.of("C1-001"), service.resumenPorVehiculo("Combustible", actual).stream().map(CreditoVehiculoDTO::getPlaca).toList());
         // Mes sin credito ni gasto de mantenimiento: vacio
         assertTrue(service.resumenPorVehiculo("Mantenimiento", YearMonth.now().minusMonths(6).toString()).isEmpty());
         assertThrows(IllegalArgumentException.class, () -> service.resumenPorVehiculo("Otro", actual));
