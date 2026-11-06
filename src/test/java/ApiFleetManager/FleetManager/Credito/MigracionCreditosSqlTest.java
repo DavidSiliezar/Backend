@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class MigracionCreditosSqlTest {
 
     private static String leerMigracion() throws Exception {
-        String sql = Files.readString(Path.of("MIGRACION_CREDITOS.sql"), StandardCharsets.UTF_8);
+        String sql = Files.readString(Path.of("src/test/resources/sql/MIGRACION_CREDITOS.sql"), StandardCharsets.UTF_8);
         return sql.replace("\r\n", "\n");
     }
 

@@ -10,6 +10,10 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -35,7 +39,7 @@ class MigracionFallasSqlTest {
 
     @Test
     void laMigracionCreaLaTablaConSusRestricciones() throws Exception {
-        String sql = Files.readString(Path.of("MIGRACION_FALLAS.sql"), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        String sql = Files.readString(Path.of("src/test/resources/sql/MIGRACION_FALLAS.sql"), StandardCharsets.UTF_8).replace("\r\n", "\n");
         String ddl = extraerDdl(sql, "CREATE TABLE TBL_FALLA(");
 
         try (Connection c = DriverManager.getConnection("jdbc:h2:mem:migracion_fallas;MODE=Oracle;DB_CLOSE_DELAY=-1");
@@ -48,14 +52,30 @@ class MigracionFallasSqlTest {
 
             st.execute(ddl);
 
+            // Catalogo de categorias: se crea la tabla y se cargan las iniciales (sin duplicarlas si se repite el script).
+            st.execute(extraerDdl(sql, "CREATE TABLE TBL_CATEGORIAFALLA("));
+            Matcher semillas = Pattern.compile("INSERT INTO TBL_CATEGORIAFALLA[^;]*;").matcher(sql);
+            List<String> inserts = new ArrayList<>();
+            while (semillas.find()) inserts.add(semillas.group().replace(";", "").trim());
+            assertEquals(6, inserts.size());
+            for (int vez = 0; vez < 2; vez++) {
+                for (String insert : inserts) st.execute(insert);
+            }
+            assertEquals(6, contar(st, "SELECT COUNT(*) FROM TBL_CATEGORIAFALLA"));
+            // La clave es unica
+            assertThrows(SQLException.class, () -> st.execute("INSERT INTO TBL_CATEGORIAFALLA(CLAVE, NOMBRE) VALUES ('MOTOR', 'Otro motor')"));
+
             // Alta minima: el estado por defecto es PENDIENTE y la fecha se completa sola.
             st.execute("INSERT INTO TBL_FALLA(FK_VEHICULO, FK_USUARIO, CATEGORIA, GRAVEDAD, DESCRIPCION) "
                     + "VALUES (1, 1, 'MOTOR', 'ALTA', 'Ruido en el motor')");
             assertEquals(1, contar(st, "SELECT COUNT(*) FROM TBL_FALLA WHERE ESTADO='PENDIENTE' AND FECHA_REPORTE IS NOT NULL"));
 
-            // Valores fuera del catalogo se rechazan.
-            assertThrows(SQLException.class, () -> st.execute(
-                    "INSERT INTO TBL_FALLA(FK_VEHICULO, FK_USUARIO, CATEGORIA, GRAVEDAD, DESCRIPCION) VALUES (1,1,'XXX','ALTA','d')"));
+            // La categoria ya no esta limitada a seis valores: acepta cualquiera que cree el usuario.
+            st.execute("INSERT INTO TBL_CATEGORIAFALLA(CLAVE, NOMBRE) VALUES ('SUSPENSION', 'Suspensión')");
+            st.execute("INSERT INTO TBL_FALLA(FK_VEHICULO, FK_USUARIO, CATEGORIA, GRAVEDAD, DESCRIPCION) VALUES (1,1,'SUSPENSION','BAJA','Rebota mucho')");
+            st.execute("DELETE FROM TBL_FALLA WHERE CATEGORIA = 'SUSPENSION'");
+
+            // Gravedad o estado fuera del catalogo se rechazan.
             assertThrows(SQLException.class, () -> st.execute(
                     "INSERT INTO TBL_FALLA(FK_VEHICULO, FK_USUARIO, CATEGORIA, GRAVEDAD, DESCRIPCION) VALUES (1,1,'MOTOR','XXX','d')"));
             assertThrows(SQLException.class, () -> st.execute(

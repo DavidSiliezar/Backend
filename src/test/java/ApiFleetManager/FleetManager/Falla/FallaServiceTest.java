@@ -7,6 +7,7 @@ import ApiFleetManager.FleetManager.Exception.ResourceNotFoundException;
 import ApiFleetManager.FleetManager.Falla.DTO.FallaDTO;
 import ApiFleetManager.FleetManager.Falla.DTO.FallaEstadoDTO;
 import ApiFleetManager.FleetManager.Falla.Entity.FallaEntity;
+import ApiFleetManager.FleetManager.Falla.Repository.CategoriaFallaRepository;
 import ApiFleetManager.FleetManager.Falla.Repository.FallaRepository;
 import ApiFleetManager.FleetManager.Falla.Service.FallaService;
 import ApiFleetManager.FleetManager.Rol.Entity.RolEntity;
@@ -38,6 +39,7 @@ class FallaServiceTest {
     private VehiculoRepository vehiculoRepo;
     private AsignacionvehiculoRepository asignacionRepo;
     private CloudinaryService cloudinary;
+    private CategoriaFallaRepository categoriaRepo;
     private FallaService service;
 
     private UsuarioEntity conductor;
@@ -51,7 +53,8 @@ class FallaServiceTest {
         vehiculoRepo = mock(VehiculoRepository.class);
         asignacionRepo = mock(AsignacionvehiculoRepository.class);
         cloudinary = mock(CloudinaryService.class);
-        service = new FallaService(repo, usuarioRepo, vehiculoRepo, asignacionRepo, cloudinary);
+        categoriaRepo = mock(CategoriaFallaRepository.class);
+        service = new FallaService(repo, usuarioRepo, vehiculoRepo, asignacionRepo, cloudinary, categoriaRepo);
 
         conductor = usuario(7, "Carlos", "Conductor", "Conductor");
         admin = usuario(1, "Ana", "Admin", "Administrador");
@@ -208,6 +211,49 @@ class FallaServiceTest {
 
         assertThrows(RuntimeException.class, () -> service.crear(dto(1), foto, "conductor@test.com"));
         verify(cloudinary).deleteImage("fallas/abc");
+    }
+
+    // ------------------------------------------------------------- categorías
+
+    @Test
+    @DisplayName("Una categoría creada desde la web se acepta al reportar una falla")
+    void aceptaCategoriaDelCatalogo() throws IOException {
+        asignar(1, "CONDUCTOR_ACTUAL");
+        when(categoriaRepo.existsByClave("SUSPENSION")).thenReturn(true);
+        FallaDTO d = dto(1);
+        d.setCategoria("suspension");
+        assertEquals("SUSPENSION", service.crear(d, null, "conductor@test.com").getCategoria());
+    }
+
+    @Test
+    @DisplayName("Crear una categoría genera la clave sin tildes y la guarda con el nombre escrito")
+    void creaCategoria() {
+        var creada = service.crearCategoria("  Suspensión   delantera ");
+        assertEquals("SUSPENSION_DELANTERA", creada.getClave());
+        assertEquals("Suspensión delantera", creada.getNombre());
+        verify(categoriaRepo).save(any(ApiFleetManager.FleetManager.Falla.Entity.CategoriaFallaEntity.class));
+    }
+
+    @Test
+    @DisplayName("No se permiten categorías repetidas, con nombre inválido o que choquen con las iniciales")
+    void rechazaCategoriasInvalidas() {
+        when(categoriaRepo.existsByClave("SUSPENSION")).thenReturn(true);
+        assertThrows(IllegalArgumentException.class, () -> service.crearCategoria("Suspensión"));
+        assertThrows(IllegalArgumentException.class, () -> service.crearCategoria("motor"));
+        assertThrows(IllegalArgumentException.class, () -> service.crearCategoria("A"));
+        assertThrows(IllegalArgumentException.class, () -> service.crearCategoria("   "));
+        assertThrows(IllegalArgumentException.class, () -> service.crearCategoria("!!!"));
+        assertThrows(IllegalArgumentException.class, () -> service.crearCategoria("x".repeat(51)));
+        verify(categoriaRepo, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("La clave de una categoría larga se recorta a 30 caracteres")
+    void claveLargaSeRecorta() {
+        String clave = FallaService.claveDeCategoria("Sistema de refrigeración del motor principal");
+        assertTrue(clave.length() <= 30);
+        assertTrue(clave.startsWith("SISTEMA_DE_REFRIGERACION"));
+        assertFalse(clave.endsWith("_"));
     }
 
     // ----------------------------------------------------------------- estado
