@@ -1,5 +1,7 @@
 package ApiFleetManager.FleetManager.Falla.Controller;
 
+import ApiFleetManager.FleetManager.Falla.DTO.CategoriaFallaDTO;
+import ApiFleetManager.FleetManager.Falla.DTO.CategoriaFallaRequestDTO;
 import ApiFleetManager.FleetManager.Falla.DTO.FallaDTO;
 import ApiFleetManager.FleetManager.Falla.DTO.FallaEstadoDTO;
 import ApiFleetManager.FleetManager.Falla.DTO.FallaResumenDTO;
@@ -81,6 +83,21 @@ public class FallaController {
     @GetMapping("/resumen")
     public ResponseEntity<ApiResponse<FallaResumenDTO>> resumen() {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.resumen()));
+    }
+
+    /** Catálogo de categorías (lo usa el conductor en el formulario y admin/técnico en filtros y reportes). */
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping("/categorias")
+    public ResponseEntity<ApiResponse<List<CategoriaFallaDTO>>> categorias() {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.listarCategorias()));
+    }
+
+    @PreAuthorize(ROLES_GESTION)
+    @PostMapping("/categorias")
+    public ResponseEntity<ApiResponse<CategoriaFallaDTO>> crearCategoria(@Valid @RequestBody CategoriaFallaRequestDTO body) {
+        CategoriaFallaDTO creada = service.crearCategoria(body.getNombre());
+        notifyClients();
+        return ResponseEntity.ok(new ApiResponse<>(true, "Categoría creada exitosamente", creada));
     }
 
     @PreAuthorize("isAuthenticated()")

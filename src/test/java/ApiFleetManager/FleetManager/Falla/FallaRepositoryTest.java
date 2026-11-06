@@ -121,7 +121,7 @@ class FallaRepositoryTest {
     }
 
     private final FallaService servicioParaFiltros() {
-        return new FallaService(repo, null, null, null, null);
+        return new FallaService(repo, null, null, null, null, null);
     }
 
     @Test

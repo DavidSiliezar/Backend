@@ -4,10 +4,13 @@ import ApiFleetManager.FleetManager.Asignacionvehiculo.Entity.Asignacionvehiculo
 import ApiFleetManager.FleetManager.Asignacionvehiculo.Repository.AsignacionvehiculoRepository;
 import ApiFleetManager.FleetManager.Config.CloudinaryService;
 import ApiFleetManager.FleetManager.Exception.ResourceNotFoundException;
+import ApiFleetManager.FleetManager.Falla.DTO.CategoriaFallaDTO;
 import ApiFleetManager.FleetManager.Falla.DTO.FallaDTO;
 import ApiFleetManager.FleetManager.Falla.DTO.FallaEstadoDTO;
 import ApiFleetManager.FleetManager.Falla.DTO.FallaResumenDTO;
+import ApiFleetManager.FleetManager.Falla.Entity.CategoriaFallaEntity;
 import ApiFleetManager.FleetManager.Falla.Entity.FallaEntity;
+import ApiFleetManager.FleetManager.Falla.Repository.CategoriaFallaRepository;
 import ApiFleetManager.FleetManager.Falla.Repository.FallaRepository;
 import ApiFleetManager.FleetManager.Usuario.Entity.UsuarioEntity;
 import ApiFleetManager.FleetManager.Usuario.Repository.UsuarioRepository;
@@ -26,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -40,7 +44,8 @@ import java.util.Set;
 @Transactional(readOnly = true)
 public class FallaService {
 
-    public static final Set<String> CATEGORIAS = Set.of("MOTOR", "FRENOS", "LLANTAS", "ELECTRICA", "TRANSMISION", "OTRO");
+    /** Categorías iniciales: siempre válidas aunque el catálogo aún no esté cargado en la base. */
+    public static final Set<String> CATEGORIAS_BASE = Set.of("MOTOR", "FRENOS", "LLANTAS", "ELECTRICA", "TRANSMISION", "OTRO");
     public static final Set<String> GRAVEDADES = Set.of("BAJA", "MEDIA", "ALTA", "CRITICA");
     public static final Set<String> ESTADOS = Set.of("PENDIENTE", "EN_REVISION", "RESUELTA", "DESCARTADA");
     private static final Set<String> ESTADOS_ABIERTOS = Set.of("PENDIENTE", "EN_REVISION");
@@ -55,14 +60,61 @@ public class FallaService {
     private final VehiculoRepository vehiculoRepo;
     private final AsignacionvehiculoRepository asignacionRepo;
     private final CloudinaryService cloudinaryService;
+    private final CategoriaFallaRepository categoriaRepo;
 
     public FallaService(FallaRepository repo, UsuarioRepository usuarioRepo, VehiculoRepository vehiculoRepo,
-                        AsignacionvehiculoRepository asignacionRepo, CloudinaryService cloudinaryService) {
+                        AsignacionvehiculoRepository asignacionRepo, CloudinaryService cloudinaryService,
+                        CategoriaFallaRepository categoriaRepo) {
         this.repo = repo;
         this.usuarioRepo = usuarioRepo;
         this.vehiculoRepo = vehiculoRepo;
         this.asignacionRepo = asignacionRepo;
         this.cloudinaryService = cloudinaryService;
+        this.categoriaRepo = categoriaRepo;
+    }
+
+    // ------------------------------------------------------------- categorías
+
+    public List<CategoriaFallaDTO> listarCategorias() {
+        List<CategoriaFallaDTO> lista = new ArrayList<>();
+        categoriaRepo.findAllByOrderByIdCategoriaAsc().forEach(c -> lista.add(new CategoriaFallaDTO(c.getClave(), c.getNombre())));
+        return lista;
+    }
+
+    @Transactional
+    public CategoriaFallaDTO crearCategoria(String nombre) {
+        String limpio = nombre == null ? "" : nombre.trim().replaceAll("\\s+", " ");
+        if (limpio.length() < 2 || limpio.length() > 50) {
+            throw new IllegalArgumentException("El nombre de la categoría debe tener entre 2 y 50 caracteres.");
+        }
+        String clave = claveDeCategoria(limpio);
+        if (clave.length() < 2) {
+            throw new IllegalArgumentException("El nombre de la categoría debe incluir letras o números.");
+        }
+        if (CATEGORIAS_BASE.contains(clave) || categoriaRepo.existsByClave(clave)) {
+            throw new IllegalArgumentException("Ya existe una categoría con ese nombre.");
+        }
+        CategoriaFallaEntity c = new CategoriaFallaEntity();
+        c.setClave(clave);
+        c.setNombre(limpio);
+        c.setFechaCreacion(ahora());
+        categoriaRepo.save(c);
+        return new CategoriaFallaDTO(c.getClave(), c.getNombre());
+    }
+
+    /** "Suspensión delantera" -> "SUSPENSION_DELANTERA" (mayúsculas, sin tildes, máximo 30 caracteres). */
+    public static String claveDeCategoria(String nombre) {
+        String sinTildes = Normalizer.normalize(nombre, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        String clave = sinTildes.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]+", "_").replaceAll("^_+|_+$", "");
+        return clave.length() > 30 ? clave.substring(0, 30).replaceAll("_+$", "") : clave;
+    }
+
+    private String validarCategoria(String valor) {
+        String v = valor == null ? "" : valor.trim().toUpperCase(Locale.ROOT);
+        if (v.isEmpty() || !(CATEGORIAS_BASE.contains(v) || categoriaRepo.existsByClave(v))) {
+            throw new IllegalArgumentException("Valor de categoría no válido: " + valor);
+        }
+        return v;
     }
 
     // ------------------------------------------------------------------ crear
@@ -87,7 +139,7 @@ public class FallaService {
         FallaEntity entity = new FallaEntity();
         entity.setVehiculo(vehiculo);
         entity.setUsuario(usuario);
-        entity.setCategoria(normalizar(dto.getCategoria(), CATEGORIAS, "categoría"));
+        entity.setCategoria(validarCategoria(dto.getCategoria()));
         entity.setGravedad(normalizar(dto.getGravedad(), GRAVEDADES, "gravedad"));
         entity.setDescripcion(dto.getDescripcion().trim());
         entity.setKilometraje(dto.getKilometraje());
