@@ -33,11 +33,14 @@ public class UsuarioEntity {
     @Column(name = "CARNET", nullable = false, unique = true, length = 15)
     private String carnet;
 
-    @Column(name = "DUI", nullable = false, unique = true, length = 10)
+    @Column(name = "DUI", nullable = false, unique = true, length = 20)
     private String dui;
 
     @Column(name = "TELEFONO", nullable = false, unique = true, length = 9)
     private String telefono;
+
+    @Column(name = "PAIS", nullable = false, length = 2)
+    private String pais = "SV";
 
     @Column(name = "CORREO", nullable = false, unique = true, length = 50)
     private String correo;

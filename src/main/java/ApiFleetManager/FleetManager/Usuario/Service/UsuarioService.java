@@ -5,6 +5,7 @@ import ApiFleetManager.FleetManager.Asignacionvehiculo.Repository.Asignacionvehi
 import ApiFleetManager.FleetManager.Combustible.Repository.CombustibleRepository;
 import ApiFleetManager.FleetManager.Email.EmailService;
 import ApiFleetManager.FleetManager.Exception.ResourceNotFoundException;
+import ApiFleetManager.FleetManager.Pais.PaisCentroamerica;
 import ApiFleetManager.FleetManager.Registromantenimiento.Repository.RegistromantenimientoRepository;
 import ApiFleetManager.FleetManager.Rol.Repository.RolRepository;
 import ApiFleetManager.FleetManager.Security.PasswordValidator;
@@ -70,6 +71,7 @@ public class UsuarioService {
         if (jsonData == null) {
             throw new IllegalArgumentException("El dato no puede ser nulo");
         }
+        validarIdentidad(jsonData);
         UsuarioEntity entity = convertirAEntity(jsonData);
         if (jsonData.getPasswordhash() != null && !jsonData.getPasswordhash().isBlank()) {
             if (!jsonData.getPasswordhash().startsWith("$argon2")) {
@@ -97,6 +99,7 @@ public class UsuarioService {
         objDTO.setCarnet(entitySave.getCarnet());
         objDTO.setDui(entitySave.getDui());
         objDTO.setTelefono(entitySave.getTelefono());
+        objDTO.setPais(entitySave.getPais() != null ? entitySave.getPais() : PaisCentroamerica.POR_DEFECTO.name());
         objDTO.setCorreo(entitySave.getCorreo());
         objDTO.setPasswordhash(entitySave.getPasswordhash());
         objDTO.setImagen(entitySave.getImagen());
@@ -108,6 +111,12 @@ public class UsuarioService {
         return objDTO;
     }
 
+    private void validarIdentidad(UsuarioDTO dto) {
+        PaisCentroamerica pais = PaisCentroamerica.desdeCodigo(dto.getPais());
+        pais.validarDocumento(dto.getDui());
+        pais.validarTelefono(dto.getTelefono());
+    }
+
     public UsuarioEntity convertirAEntity(@Valid UsuarioDTO jsonData) {
         if (jsonData == null) throw new IllegalArgumentException("El dato proporcionado no puede ser nulo");
         UsuarioEntity objEntity = new UsuarioEntity();
@@ -116,6 +125,7 @@ public class UsuarioService {
         objEntity.setCarnet(jsonData.getCarnet());
         objEntity.setDui(jsonData.getDui());
         objEntity.setTelefono(jsonData.getTelefono());
+        objEntity.setPais(PaisCentroamerica.desdeCodigo(jsonData.getPais()).name());
         objEntity.setCorreo(jsonData.getCorreo());
         objEntity.setPasswordhash(jsonData.getPasswordhash());
         objEntity.setImagen(jsonData.getImagen());
@@ -210,11 +220,17 @@ public class UsuarioService {
         UsuarioEntity entidad = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado para actualizar con ID: " + id));
 
+        if (dto.getPais() == null || dto.getPais().isBlank()) {
+            dto.setPais(entidad.getPais());
+        }
+        validarIdentidad(dto);
+
         entidad.setNombre(dto.getNombre());
         entidad.setApellido(dto.getApellido());
         entidad.setCarnet(dto.getCarnet());
         entidad.setDui(dto.getDui());
         entidad.setTelefono(dto.getTelefono());
+        entidad.setPais(PaisCentroamerica.desdeCodigo(dto.getPais()).name());
         entidad.setCorreo(dto.getCorreo());
 
         if (dto.getPasswordhash() != null && !dto.getPasswordhash().isBlank()) {
@@ -279,9 +295,7 @@ public class UsuarioService {
         }
         if (campos.containsKey("telefono") && campos.get("telefono") != null) {
             nuevoTelefono = ((String) campos.get("telefono")).trim();
-            if (!nuevoTelefono.matches("^[267][0-9]{3}-[0-9]{4}$")) {
-                throw new IllegalArgumentException("El teléfono debe tener el formato 0000-0000 y comenzar con 7, 6 o 2");
-            }
+            PaisCentroamerica.desdeCodigo(entidad.getPais()).validarTelefono(nuevoTelefono);
             if (telAnterior != null && !telAnterior.trim().equals(nuevoTelefono)) {
                 cambioTelefono = true;
             }

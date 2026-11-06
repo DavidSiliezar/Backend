@@ -26,13 +26,16 @@ public class UsuarioDTO {
     @Size(max = 15, message = "El carnet no puede superar 15 caracteres")
     private String carnet;
 
-    @NotBlank(message = "El DUI es obligatorio")
-    @Pattern(regexp = "^[0-9]{8}-[0-9]{1}$", message = "El DUI debe tener el formato 00000000-0")
+    @NotBlank(message = "El documento de identidad es obligatorio")
+    @Size(max = 20, message = "El documento de identidad no puede superar 20 caracteres")
     private String dui;
 
     @NotBlank(message = "El teléfono es obligatorio")
-    @Pattern(regexp = "^[267][0-9]{3}-[0-9]{4}$", message = "El teléfono debe tener el formato 0000-0000 y comenzar con 7, 6 o 2")
+    @Size(max = 9, message = "El teléfono no puede superar 9 caracteres")
     private String telefono;
+
+    @Pattern(regexp = "^(SV|GT|BZ|HN|NI|CR)?$", message = "El país debe ser SV, GT, BZ, HN, NI o CR")
+    private String pais;
 
     @NotBlank(message = "El correo es obligatorio")
     @Email(message = "El correo debe tener un formato válido")
