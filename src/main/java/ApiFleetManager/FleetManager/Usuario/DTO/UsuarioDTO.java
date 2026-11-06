@@ -56,4 +56,15 @@ public class UsuarioDTO {
     
     private String imagen;
     private String imagenPublicId;
+
+    // Estado de la cuenta (solo lectura; se cambia con PATCH /usuarios/{id}/estado)
+    private Boolean activo;
+    private java.util.Date fechaBaja;
+    private String motivoBaja;
+
+    /**
+     * Pantallas web habilitadas. En el alta solo se respeta si el rol no es Administrador;
+     * en las lecturas devuelve las efectivas del usuario.
+     */
+    private java.util.List<String> interfaces;
 }

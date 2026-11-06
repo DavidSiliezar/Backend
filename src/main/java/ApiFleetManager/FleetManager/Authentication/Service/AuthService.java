@@ -66,6 +66,10 @@ public class AuthService {
 
         intentosFallidos.remove(correo);
 
+        if (usuario.getActivo() != null && usuario.getActivo() == 0) {
+            throw new IllegalArgumentException("Tu cuenta está desactivada. Contacta al administrador.");
+        }
+
         if (emailService != null) {
             String fechaHora = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm a"));
             emailService.enviarAlertaInicioSesion(usuario.getCorreo(), usuario.getNombre() + " " + usuario.getApellido(), ip, userAgent, fechaHora);
@@ -82,6 +86,7 @@ public class AuthService {
             response.setIdRol(usuario.getRol().getIdRol());
             response.setNombreRol(usuario.getRol().getNombrerol());
         }
+        response.setInterfaces(ApiFleetManager.FleetManager.Usuario.InterfacesWeb.efectivas(response.getNombreRol(), usuario.getInterfaces()));
 
         return response;
     }

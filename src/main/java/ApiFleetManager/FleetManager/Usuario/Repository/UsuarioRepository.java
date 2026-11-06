@@ -29,4 +29,9 @@ public interface UsuarioRepository extends JpaRepository<UsuarioEntity, Integer>
     Optional<UsuarioEntity> findByCorreoIgnoreCase(String correo);
 
     boolean existsByCorreo(String correo);
+
+    /** Cuenta existente y no dada de baja (ACTIVO = 1). */
+    boolean existsByCorreoAndActivo(String correo, Integer activo);
+
+    long countByRol_NombrerolIgnoreCaseAndActivo(String nombrerol, Integer activo);
 }

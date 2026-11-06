@@ -10,6 +10,7 @@ import ApiFleetManager.FleetManager.Registromantenimiento.Repository.Registroman
 import ApiFleetManager.FleetManager.Rol.Repository.RolRepository;
 import ApiFleetManager.FleetManager.Security.PasswordValidator;
 import ApiFleetManager.FleetManager.Usuario.DTO.UsuarioDTO;
+import ApiFleetManager.FleetManager.Usuario.InterfacesWeb;
 import ApiFleetManager.FleetManager.Usuario.Entity.UsuarioEntity;
 import ApiFleetManager.FleetManager.Usuario.Repository.UsuarioRepository;
 import jakarta.validation.Valid;
@@ -73,6 +74,7 @@ public class UsuarioService {
         }
         validarIdentidad(jsonData);
         UsuarioEntity entity = convertirAEntity(jsonData);
+        aplicarInterfaces(entity, jsonData.getInterfaces());
         if (jsonData.getPasswordhash() != null && !jsonData.getPasswordhash().isBlank()) {
             if (!jsonData.getPasswordhash().startsWith("$argon2")) {
                 PasswordValidator.validate(jsonData.getPasswordhash());
@@ -104,10 +106,14 @@ public class UsuarioService {
         objDTO.setPasswordhash(entitySave.getPasswordhash());
         objDTO.setImagen(entitySave.getImagen());
         objDTO.setImagenPublicId(entitySave.getImagenPublicId());
+        objDTO.setActivo(entitySave.getActivo() == null || entitySave.getActivo() != 0);
+        objDTO.setFechaBaja(entitySave.getFechaBaja());
+        objDTO.setMotivoBaja(entitySave.getMotivoBaja());
         if (entitySave.getRol() != null) {
             objDTO.setFkRol(entitySave.getRol().getIdRol());
             objDTO.setNombreRol(entitySave.getRol().getNombrerol());
         }
+        objDTO.setInterfaces(InterfacesWeb.efectivas(objDTO.getNombreRol(), entitySave.getInterfaces()));
         return objDTO;
     }
 
@@ -255,6 +261,61 @@ public class UsuarioService {
 
         UsuarioEntity datosGuardados = repo.save(entidad);
         return convertirADTO(datosGuardados);
+    }
+
+    /** Fija las pantallas web habilitadas de un trabajador. El Administrador siempre las tiene todas. */
+    @Transactional
+    public UsuarioDTO actualizarInterfaces(Integer id, java.util.List<String> claves) {
+        UsuarioEntity entidad = repo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado con ID: " + id));
+        aplicarInterfaces(entidad, claves);
+        return convertirADTO(repo.save(entidad));
+    }
+
+    private void aplicarInterfaces(UsuarioEntity entidad, java.util.List<String> claves) {
+        String rol = null;
+        if (entidad.getRol() != null) {
+            rol = entidad.getRol().getNombrerol();
+            if (rol == null && entidad.getRol().getIdRol() != null) {
+                rol = rolRepo.findById(entidad.getRol().getIdRol()).map(r -> r.getNombrerol()).orElse(null);
+            }
+        }
+        if (InterfacesWeb.esAdministrador(rol)) {
+            entidad.setInterfaces(null);
+            return;
+        }
+        entidad.setInterfaces(InterfacesWeb.serializar(InterfacesWeb.validar(claves)));
+    }
+
+    /**
+     * Da de baja (activo = false) o reactiva una cuenta SIN borrarla: se conserva el registro del trabajador.
+     * Una cuenta inactiva no puede iniciar sesion y su sesion actual deja de ser valida.
+     */
+    @Transactional
+    public UsuarioDTO cambiarEstado(Integer id, boolean activo, String motivo, String correoActor) {
+        UsuarioEntity entidad = repo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado con ID: " + id));
+        boolean estabaActivo = entidad.getActivo() == null || entidad.getActivo() != 0;
+
+        if (!activo && estabaActivo) {
+            if (correoActor != null && correoActor.equalsIgnoreCase(entidad.getCorreo())) {
+                throw new IllegalArgumentException("No puedes desactivar tu propia cuenta.");
+            }
+            boolean esAdmin = entidad.getRol() != null && InterfacesWeb.esAdministrador(entidad.getRol().getNombrerol());
+            if (esAdmin && repo.countByRol_NombrerolIgnoreCaseAndActivo("Administrador", 1) <= 1) {
+                throw new IllegalArgumentException("No se puede desactivar al único administrador activo.");
+            }
+            String m = motivo == null ? "" : motivo.trim();
+            if (m.length() > 300) m = m.substring(0, 300);
+            entidad.setActivo(0);
+            entidad.setFechaBaja(new java.util.Date());
+            entidad.setMotivoBaja(m.isEmpty() ? null : m);
+        } else if (activo && !estabaActivo) {
+            entidad.setActivo(1);
+            entidad.setFechaBaja(null);
+            entidad.setMotivoBaja(null);
+        }
+        return convertirADTO(repo.save(entidad));
     }
 
     @Transactional

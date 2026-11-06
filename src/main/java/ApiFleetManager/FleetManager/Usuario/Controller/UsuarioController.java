@@ -89,6 +89,33 @@ public class UsuarioController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", objdto));
     }
 
+    /** Desactiva o reactiva una cuenta sin borrarla (queda el historial del trabajador). Solo Administrador. */
+    @PreAuthorize("hasRole('Administrador')")
+    @PatchMapping("/{id}/estado")
+    public ResponseEntity<ApiResponse<UsuarioDTO>> cambiarEstado(
+            @PathVariable Integer id,
+            @RequestBody Map<String, Object> body,
+            org.springframework.security.core.Authentication authentication) {
+        Object valor = body.get("activo");
+        if (valor == null) throw new IllegalArgumentException("El campo 'activo' es obligatorio");
+        boolean activo = valor instanceof Boolean b ? b : Boolean.parseBoolean(valor.toString());
+        Object motivo = body.get("motivo");
+        UsuarioDTO dto = service.cambiarEstado(id, activo, motivo != null ? motivo.toString() : null, authentication.getName());
+        notifyClients();
+        return ResponseEntity.ok(new ApiResponse<>(true, activo ? "Cuenta reactivada" : "Cuenta desactivada", dto));
+    }
+
+    /** Define qué pantallas del panel web puede ver el trabajador. Solo Administrador. */
+    @PreAuthorize("hasRole('Administrador')")
+    @PutMapping("/{id}/interfaces")
+    public ResponseEntity<ApiResponse<UsuarioDTO>> actualizarInterfaces(
+            @PathVariable Integer id,
+            @RequestBody Map<String, List<String>> body) {
+        UsuarioDTO dto = service.actualizarInterfaces(id, body.get("interfaces"));
+        notifyClients();
+        return ResponseEntity.ok(new ApiResponse<>(true, "Interfaces actualizadas", dto));
+    }
+
     @PreAuthorize("isAuthenticated()")
     @PostMapping(value = "/{id}/foto", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<UsuarioDTO>> actualizarFoto(@PathVariable Integer id, @RequestPart("foto") org.springframework.web.multipart.MultipartFile foto) throws java.io.IOException {

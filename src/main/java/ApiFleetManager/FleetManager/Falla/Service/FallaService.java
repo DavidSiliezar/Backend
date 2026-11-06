@@ -194,7 +194,7 @@ public class FallaService {
 
     // ---------------------------------------------------------------- lectura
 
-    public List<FallaDTO> listarMias(String correo) {
+    public List<FallaDTO> listarPropias(String correo) {
         UsuarioEntity usuario = usuarioActual(correo);
         return repo.findByUsuarioId(usuario.getIdUsuario()).stream().map(this::convertirADTO).toList();
     }

@@ -70,6 +70,16 @@ public class CreditoController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.resumenPorVehiculo(tipo, periodo)));
     }
 
+    /** Solo lectura: creditos del vehiculo asignado al usuario autenticado (app movil del conductor). */
+    @PreAuthorize("hasAnyRole('Conductor', 'Administrador', 'Técnico de Mantenimiento')")
+    @GetMapping("/vehiculo-asignado")
+    public ResponseEntity<ApiResponse<List<CreditoVehiculoDTO>>> vehiculoAsignado(
+            @RequestParam(required = false) String periodo,
+            Authentication authentication) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado",
+                service.creditosDelVehiculoAsignado(authentication.getName(), periodo)));
+    }
+
     @PreAuthorize("hasAnyRole('Administrador', 'Técnico de Mantenimiento')")
     @GetMapping("/vigentes")
     public ResponseEntity<ApiResponse<List<CreditoVigenteDTO>>> vigentes() {

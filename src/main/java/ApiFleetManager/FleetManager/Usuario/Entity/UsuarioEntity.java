@@ -52,6 +52,21 @@ public class UsuarioEntity {
     @JoinColumn(name = "FK_ROL", nullable = false)
     private RolEntity rol;
 
+    /** 1 = activo, 0 = dado de baja. Las cuentas inactivas se conservan como historial y no pueden iniciar sesion. */
+    @Column(name = "ACTIVO", nullable = false)
+    private Integer activo = 1;
+
+    @Temporal(TemporalType.TIMESTAMP)
+    @Column(name = "FECHA_BAJA")
+    private java.util.Date fechaBaja;
+
+    @Column(name = "MOTIVO_BAJA", length = 300)
+    private String motivoBaja;
+
+    /** Claves de pantallas web permitidas, separadas por coma. null = las de su rol por defecto. */
+    @Column(name = "INTERFACES", length = 500)
+    private String interfaces;
+
     @Column(name = "IMAGEN", length = 250)
     private String imagen;
 

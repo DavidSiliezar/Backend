@@ -347,9 +347,9 @@ class FallaServiceTest {
 
     @Test
     @DisplayName("Mis reportes devuelve solo los del usuario de la sesión")
-    void listarMias() {
+    void listarPropias() {
         when(repo.findByUsuarioId(7)).thenReturn(List.of(falla(30, conductor, "PENDIENTE"), falla(31, conductor, "RESUELTA")));
-        assertEquals(2, service.listarMias("conductor@test.com").size());
+        assertEquals(2, service.listarPropias("conductor@test.com").size());
         verify(repo).findByUsuarioId(7);
     }
 
@@ -357,6 +357,6 @@ class FallaServiceTest {
     @DisplayName("Sesión de un usuario inexistente responde como recurso no encontrado")
     void usuarioInexistente() {
         when(usuarioRepo.findByCorreoIgnoreCase("fantasma@test.com")).thenReturn(Optional.empty());
-        assertThrows(ResourceNotFoundException.class, () -> service.listarMias("fantasma@test.com"));
+        assertThrows(ResourceNotFoundException.class, () -> service.listarPropias("fantasma@test.com"));
     }
 }

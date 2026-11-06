@@ -21,6 +21,15 @@ public interface RegistromantenimientoRepository extends JpaRepository<Registrom
     @EntityGraph(attributePaths = {"estadoMantenimiento", "prioridad", "vehiculo", "taller", "tipoMantenimiento", "responsable"})
     Optional<RegistromantenimientoEntity> findById(Integer id);
 
+    /** Mantenimientos en estado Programado con fecha entre {@code desde} y {@code hasta} (inclusive). */
+    @Query("SELECT r FROM RegistromantenimientoEntity r " +
+           "JOIN FETCH r.vehiculo JOIN FETCH r.estadoMantenimiento JOIN FETCH r.tipoMantenimiento " +
+           "LEFT JOIN FETCH r.taller LEFT JOIN FETCH r.prioridad " +
+           "WHERE LOWER(r.estadoMantenimiento.nombreestado) = 'programado' " +
+           "AND r.fechaentrada >= :desde AND r.fechaentrada <= :hasta ORDER BY r.fechaentrada ASC")
+    java.util.List<RegistromantenimientoEntity> findProgramadosEntre(@Param("desde") java.util.Date desde,
+                                                                     @Param("hasta") java.util.Date hasta);
+
     @Modifying
     @Query("DELETE FROM RegistromantenimientoEntity r WHERE r.vehiculo.idVehiculo = :idVehiculo")
     void deleteByVehiculoId(@Param("idVehiculo") Integer idVehiculo);

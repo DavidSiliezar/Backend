@@ -169,6 +169,15 @@ public class RegistromantenimientoService {
         return entidades.map(this::convertirADTO);
     }
 
+    /** Mantenimientos programados de hoy en adelante, dentro de los proximos {@code dias} dias. */
+    public java.util.List<RegistromantenimientoDTO> proximos(int dias, boolean incluirVencidos) {
+        int d = Math.min(Math.max(dias, 1), 365);
+        java.time.LocalDate hoy = java.time.LocalDate.now(java.time.ZoneId.of("America/El_Salvador"));
+        java.util.Date desde = java.util.Date.from((incluirVencidos ? hoy.minusDays(60) : hoy).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
+        java.util.Date hasta = java.util.Date.from(hoy.plusDays(d).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
+        return repo.findProgramadosEntre(desde, hasta).stream().map(this::convertirADTO).collect(java.util.stream.Collectors.toList());
+    }
+
     public RegistromantenimientoDTO buscarPorId(Integer id) {
         return repo.findById(id)
                 .map(this::convertirADTO)

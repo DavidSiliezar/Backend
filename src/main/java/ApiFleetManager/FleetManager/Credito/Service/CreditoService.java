@@ -1,6 +1,7 @@
 package ApiFleetManager.FleetManager.Credito.Service;
 
 import ApiFleetManager.FleetManager.Asignacionvehiculo.Entity.AsignacionvehiculoEntity;
+import ApiFleetManager.FleetManager.Asignacionvehiculo.Repository.AsignacionvehiculoRepository;
 import ApiFleetManager.FleetManager.Credito.DTO.CreditoResumenMesDTO;
 import ApiFleetManager.FleetManager.Credito.DTO.CreditoVehiculoDTO;
 import ApiFleetManager.FleetManager.Credito.DTO.CreditoVigenteDTO;
@@ -31,6 +32,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -66,11 +68,17 @@ public class CreditoService {
     private final CreditoRepository repo;
     private final VehiculoRepository vehiculoRepo;
     private final UsuarioRepository usuarioRepo;
+    private final AsignacionvehiculoRepository asignacionRepo;
 
-    public CreditoService(CreditoRepository repo, VehiculoRepository vehiculoRepo, UsuarioRepository usuarioRepo) {
+    /** Observaciones de asignacion que no representan un vehiculo vigente del conductor. */
+    private static final Set<String> OBSERVACIONES_NO_VIGENTES = Set.of("HISTORIAL_VEHICULO", "TICKET_COMBUSTIBLE");
+
+    public CreditoService(CreditoRepository repo, VehiculoRepository vehiculoRepo, UsuarioRepository usuarioRepo,
+                          AsignacionvehiculoRepository asignacionRepo) {
         this.repo = repo;
         this.vehiculoRepo = vehiculoRepo;
         this.usuarioRepo = usuarioRepo;
+        this.asignacionRepo = asignacionRepo;
     }
 
     // ------------------------------------------------------------------
@@ -152,6 +160,29 @@ public class CreditoService {
             resultado.add(dto);
         }
         return resultado;
+    }
+
+    /**
+     * Creditos (Combustible y Mantenimiento) del mes del vehiculo asignado al usuario autenticado. Solo lectura.
+     * Devuelve dos filas (Combustible, Mantenimiento) o una lista vacia si no tiene vehiculo asignado.
+     */
+    public List<CreditoVehiculoDTO> creditosDelVehiculoAsignado(String correo, String periodoRaw) {
+        YearMonth periodo = parsearPeriodo(periodoRaw);
+        UsuarioEntity usuario = correo == null ? null : usuarioRepo.findByCorreo(correo).orElse(null);
+        if (usuario == null) return Collections.emptyList();
+
+        VehiculoEntity vehiculo = asignacionRepo.findByUsuarioId(usuario.getIdUsuario()).stream()
+                .filter(a -> a.getObservaciones() == null || !OBSERVACIONES_NO_VIGENTES.contains(a.getObservaciones()))
+                .map(AsignacionvehiculoEntity::getVehiculo)
+                .filter(v -> v != null)
+                .findFirst()
+                .orElse(null);
+        if (vehiculo == null) return Collections.emptyList();
+
+        List<CreditoVehiculoDTO> filas = new ArrayList<>();
+        filas.addAll(construirFilas(COMBUSTIBLE, periodo, List.of(vehiculo)));
+        filas.addAll(construirFilas(MANTENIMIENTO, periodo, List.of(vehiculo)));
+        return filas;
     }
 
     /**
