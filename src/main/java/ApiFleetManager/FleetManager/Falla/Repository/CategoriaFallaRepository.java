@@ -12,4 +12,6 @@ public interface CategoriaFallaRepository extends JpaRepository<CategoriaFallaEn
     List<CategoriaFallaEntity> findAllByOrderByIdCategoriaAsc();
 
     boolean existsByClave(String clave);
+
+    java.util.Optional<ApiFleetManager.FleetManager.Falla.Entity.CategoriaFallaEntity> findByClave(String clave);
 }
