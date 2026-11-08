@@ -22,12 +22,9 @@ public class CorsConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         
         List<String> origins = new ArrayList<>(List.of(
-            "https://frontendfleetmanager.vercel.app",
             "https://frontend-three-chi-57.vercel.app",
-            "https://aplicacionmovilptc2026.vercel.app",
             "https://appmovil-alpha.vercel.app",
             "https://cocesna-b43e242c6ca9.herokuapp.com",
-            "https://fleetmanagerapi-ead7bae680d5.herokuapp.com",
             "http://localhost:*",
             "http://127.0.0.1:*",
             "http://[::1]:*",
