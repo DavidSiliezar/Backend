@@ -8,8 +8,8 @@
 		<version>4.1.0</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
-	<groupId>ApiFleetManager</groupId>
-	<artifactId>FleetManager</artifactId>
+	<groupId>Api</groupId>
+	<artifactId>Cocesna</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<packaging>jar</packaging>
 	<name/>
