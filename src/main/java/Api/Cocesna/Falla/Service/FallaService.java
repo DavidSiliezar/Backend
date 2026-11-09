@@ -12,6 +12,7 @@ import Api.Cocesna.Falla.Entity.CategoriaFallaEntity;
 import Api.Cocesna.Falla.Entity.FallaEntity;
 import Api.Cocesna.Falla.Repository.CategoriaFallaRepository;
 import Api.Cocesna.Falla.Repository.FallaRepository;
+import Api.Cocesna.Notificacion.Service.NotificacionService;
 import Api.Cocesna.Usuario.Entity.UsuarioEntity;
 import Api.Cocesna.Usuario.Repository.UsuarioRepository;
 import Api.Cocesna.Vehiculo.Entity.VehiculoEntity;
@@ -61,16 +62,22 @@ public class FallaService {
     private final AsignacionvehiculoRepository asignacionRepo;
     private final CloudinaryService cloudinaryService;
     private final CategoriaFallaRepository categoriaRepo;
+    private final NotificacionService notificaciones;
+
+    /** Pantallas que se abren al tocar el aviso (web: administrador/técnico; app móvil: conductor). */
+    static final String URL_GESTION = "/pages/reporteFallas.html";
+    static final String URL_CONDUCTOR = "/pages/conductor/fallas.html";
 
     public FallaService(FallaRepository repo, UsuarioRepository usuarioRepo, VehiculoRepository vehiculoRepo,
                         AsignacionvehiculoRepository asignacionRepo, CloudinaryService cloudinaryService,
-                        CategoriaFallaRepository categoriaRepo) {
+                        CategoriaFallaRepository categoriaRepo, NotificacionService notificaciones) {
         this.repo = repo;
         this.usuarioRepo = usuarioRepo;
         this.vehiculoRepo = vehiculoRepo;
         this.asignacionRepo = asignacionRepo;
         this.cloudinaryService = cloudinaryService;
         this.categoriaRepo = categoriaRepo;
+        this.notificaciones = notificaciones;
     }
 
     // ------------------------------------------------------------- categorías
@@ -172,8 +179,9 @@ public class FallaService {
             entity.setImagen(subida.get("url"));
             entity.setImagenPublicId(subida.get("public_id"));
         }
+        FallaDTO creada;
         try {
-            return convertirADTO(repo.save(entity));
+            creada = convertirADTO(repo.save(entity));
         } catch (RuntimeException e) {
             // Si no se pudo guardar el reporte no debe quedar la foto huérfana en Cloudinary.
             if (entity.getImagenPublicId() != null) {
@@ -185,6 +193,38 @@ public class FallaService {
             }
             throw e;
         }
+        // Aviso en la campanita (y push) de administradores y técnicos
+        notificaciones.notificarGestion(NotificacionService.TIPO_FALLA_NUEVA,
+                "Nueva falla " + etiquetaGravedad(creada.getGravedad()) + " reportada",
+                (nombreCompleto(usuario).isEmpty() ? "Un conductor" : nombreCompleto(usuario))
+                        + " reportó una falla en el vehículo " + textoPlaca(vehiculo) + ".",
+                URL_GESTION);
+        return creada;
+    }
+
+    private static String textoPlaca(VehiculoEntity v) {
+        return v == null || v.getPlaca() == null || v.getPlaca().isBlank() ? "(sin placa)" : v.getPlaca();
+    }
+
+    private static String etiquetaGravedad(String gravedad) {
+        if (gravedad == null) return "";
+        return switch (gravedad) {
+            case "CRITICA" -> "crítica";
+            case "ALTA" -> "alta";
+            case "MEDIA" -> "media";
+            case "BAJA" -> "baja";
+            default -> gravedad.toLowerCase(Locale.ROOT);
+        };
+    }
+
+    private static String etiquetaEstado(String estado) {
+        return switch (estado) {
+            case "PENDIENTE" -> "Pendiente";
+            case "EN_REVISION" -> "En revisión";
+            case "RESUELTA" -> "Resuelta";
+            case "DESCARTADA" -> "Descartada";
+            default -> estado;
+        };
     }
 
     /** Hora local de la operación (El Salvador, UTC-6 sin horario de verano), no la del servidor que puede estar en UTC. */
@@ -262,11 +302,25 @@ public class FallaService {
         if (("RESUELTA".equals(nuevoEstado) || "DESCARTADA".equals(nuevoEstado)) && nota == null && !hayTexto(f.getNotaResolucion())) {
             throw new IllegalArgumentException("Indica una nota de resolución al marcar la falla como resuelta o descartada.");
         }
+        String estadoAnterior = f.getEstado();
+        String notaAnterior = f.getNotaResolucion();
+        UsuarioEntity responsable = usuarioActual(correo);
         f.setEstado(nuevoEstado);
         if (nota != null) f.setNotaResolucion(nota);
-        f.setResponsable(usuarioActual(correo));
+        f.setResponsable(responsable);
         f.setFechaActualizacion(ahora());
-        return convertirADTO(repo.save(f));
+        FallaDTO actualizada = convertirADTO(repo.save(f));
+
+        // El conductor que reportó la falla recibe el aviso del cambio (salvo que él mismo lo haya hecho)
+        UsuarioEntity reporta = f.getUsuario();
+        boolean cambio = !nuevoEstado.equals(estadoAnterior) || (nota != null && !nota.equals(notaAnterior));
+        if (cambio && reporta != null && !reporta.getIdUsuario().equals(responsable.getIdUsuario())) {
+            String mensaje = "Tu reporte del vehículo " + textoPlaca(f.getVehiculo()) + " ahora está: " + etiquetaEstado(nuevoEstado) + ".";
+            if (nota != null) mensaje += " Nota: " + nota;
+            notificaciones.notificar(reporta, NotificacionService.TIPO_FALLA_ESTADO,
+                    "Tu reporte de falla fue actualizado", mensaje, URL_CONDUCTOR, null);
+        }
+        return actualizada;
     }
 
     // ---------------------------------------------------------------- helpers

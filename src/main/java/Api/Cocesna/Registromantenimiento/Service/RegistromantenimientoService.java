@@ -2,6 +2,7 @@ package Api.Cocesna.Registromantenimiento.Service;
 
 import Api.Cocesna.Accidente.Repository.AccidenteRepository;
 import Api.Cocesna.Exception.ResourceNotFoundException;
+import Api.Cocesna.Notificacion.Service.RecordatorioConfigService;
 import Api.Cocesna.Registromantenimiento.DTO.RegistromantenimientoDTO;
 import Api.Cocesna.Registromantenimiento.Entity.RegistromantenimientoEntity;
 import Api.Cocesna.Registromantenimiento.Repository.RegistromantenimientoRepository;
@@ -92,6 +93,8 @@ public class RegistromantenimientoService {
         objDTO.setFechaentrada(entitySave.getFechaentrada());
         objDTO.setFechasalida(entitySave.getFechasalida());
         objDTO.setObservaciones(entitySave.getObservaciones());
+        objDTO.setHoraProgramada(entitySave.getHoraProgramada());
+        objDTO.setRecordatorios(entitySave.getRecordatorios());
         objDTO.setImagen(entitySave.getImagen());
         objDTO.setImagenPublicId(entitySave.getImagenPublicId());
 
@@ -131,6 +134,8 @@ public class RegistromantenimientoService {
         objEntity.setFechaentrada(jsonData.getFechaentrada());
         objEntity.setFechasalida(jsonData.getFechasalida());
         objEntity.setObservaciones(jsonData.getObservaciones());
+        objEntity.setHoraProgramada(blankANull(jsonData.getHoraProgramada()));
+        objEntity.setRecordatorios(RecordatorioConfigService.normalizarAvisosDeMantenimiento(jsonData.getRecordatorios()));
         objEntity.setImagen(jsonData.getImagen());
         objEntity.setImagenPublicId(jsonData.getImagenPublicId());
 
@@ -213,6 +218,11 @@ public class RegistromantenimientoService {
         entidad.setFechaentrada(dto.getFechaentrada());
         entidad.setFechasalida(dto.getFechasalida());
         entidad.setObservaciones(dto.getObservaciones());
+        // La hora y los recordatorios solo se tocan si el formulario los envía (las pantallas antiguas no los traen)
+        if (dto.getHoraProgramada() != null) entidad.setHoraProgramada(blankANull(dto.getHoraProgramada()));
+        if (dto.getRecordatorios() != null) {
+            entidad.setRecordatorios(RecordatorioConfigService.normalizarAvisosDeMantenimiento(dto.getRecordatorios()));
+        }
         if (entidad.getResponsable() == null) {
             entidad.setResponsable(resolverResponsable(correoSesion));
         }
@@ -299,6 +309,17 @@ public class RegistromantenimientoService {
                 }
             }
         }
+        if (campos.containsKey("horaProgramada")) {
+            String hora = campos.get("horaProgramada") == null ? null : blankANull(campos.get("horaProgramada").toString());
+            if (hora != null && !hora.matches("^([01]\\d|2[0-3]):[0-5]\\d$")) {
+                throw new IllegalArgumentException("La hora debe tener el formato HH:mm");
+            }
+            entidad.setHoraProgramada(hora);
+        }
+        if (campos.containsKey("recordatorios")) {
+            entidad.setRecordatorios(campos.get("recordatorios") == null ? null
+                    : RecordatorioConfigService.normalizarAvisosDeMantenimiento(campos.get("recordatorios").toString()));
+        }
         if (campos.containsKey("fkVehiculo") && campos.get("fkVehiculo") != null) {
             Integer fkVehiculo = Integer.valueOf(campos.get("fkVehiculo").toString());
             entidad.setVehiculo(vehiculoRepo.getReferenceById(fkVehiculo));
@@ -362,6 +383,8 @@ public class RegistromantenimientoService {
         if (fechaFin != null) res.put("fechaFin", fechaFin);
         return res;
     }
+
+    private static String blankANull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
+    }
 }
-
-

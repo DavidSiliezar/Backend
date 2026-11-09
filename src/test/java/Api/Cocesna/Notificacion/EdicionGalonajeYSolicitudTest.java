@@ -55,7 +55,8 @@ class EdicionGalonajeYSolicitudTest {
         combustibleRepo = mock(CombustibleRepository.class);
         usuarioRepo = mock(UsuarioRepository.class);
         notificacionRepo = mock(NotificacionRepository.class);
-        notificacionService = new NotificacionService(notificacionRepo, mock(PushSuscripcionRepository.class), usuarioRepo, mock(PushService.class));
+        notificacionService = new NotificacionService(notificacionRepo, mock(PushSuscripcionRepository.class), usuarioRepo, mock(PushService.class),
+                mock(org.springframework.messaging.simp.SimpMessagingTemplate.class));
         when(notificacionRepo.save(any(NotificacionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         combustibleService = new CombustibleService(combustibleRepo, mock(VehiculoRepository.class), usuarioRepo,
                 mock(CloudinaryService.class), notificacionService);
@@ -106,7 +107,7 @@ class EdicionGalonajeYSolicitudTest {
         assertEquals(List.of(admin, tecnico), avisos.stream().map(NotificacionEntity::getUsuario).toList());
         NotificacionEntity aviso = avisos.get(0);
         assertEquals(NotificacionService.TIPO_EDICION_GALONAJE, aviso.getTipo());
-        assertEquals("combustible.html", aviso.getUrl());
+        assertEquals("/pages/combustible.html", aviso.getUrl());
         assertTrue(aviso.getMensaje().contains("Ana Lopez"), aviso.getMensaje());
         assertTrue(aviso.getMensaje().contains("de 10.00 gal a 12.50 gal"), aviso.getMensaje());
         assertTrue(aviso.getMensaje().contains("P123-456"), aviso.getMensaje());
