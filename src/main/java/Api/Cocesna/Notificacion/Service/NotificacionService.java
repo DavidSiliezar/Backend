@@ -170,7 +170,10 @@ public class NotificacionService {
     private void enviarPush(Integer idUsuario, NotificacionEntity n) {
         if (!push.habilitado()) return;
         List<PushSuscripcionEntity> suscripciones = pushRepo.findByUsuario_IdUsuario(idUsuario);
-        if (suscripciones.isEmpty()) return;
+        if (suscripciones.isEmpty()) {
+            log.info("El usuario {} no tiene dispositivos suscritos a push; la notificacion {} solo queda en la bandeja", idUsuario, n.getIdNotificacion());
+            return;
+        }
 
         String json = "{\"title\":" + comillas(n.getTitulo())
                 + ",\"body\":" + comillas(n.getMensaje())

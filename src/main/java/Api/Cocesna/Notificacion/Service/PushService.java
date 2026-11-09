@@ -70,7 +70,17 @@ public class PushService {
             Notification n = new Notification(suscripcion.getEndpoint(), suscripcion.getP256dh(), suscripcion.getAuth(),
                     payloadJson.getBytes(StandardCharsets.UTF_8));
             HttpResponse respuesta = servicio.send(n);
-            return respuesta.getStatusLine().getStatusCode();
+            int codigo = respuesta.getStatusLine().getStatusCode();
+            if (codigo < 200 || codigo >= 300) {
+                String detalle = "";
+                try {
+                    detalle = respuesta.getEntity() != null ? org.apache.http.util.EntityUtils.toString(respuesta.getEntity()) : "";
+                } catch (Exception ignorada) {
+                    detalle = "";
+                }
+                log.warn("El servicio push rechazo la suscripcion {} con codigo {}: {}", suscripcion.getIdSuscripcion(), codigo, detalle);
+            }
+            return codigo;
         } catch (Exception e) {
             log.warn("No se pudo enviar el push a la suscripcion {}: {}", suscripcion.getIdSuscripcion(), e.toString(), e);
             return -1;
