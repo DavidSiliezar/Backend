@@ -93,7 +93,7 @@ public class CreditoController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.vigentes()));
     }
 
-    @PreAuthorize("hasRole('Administrador')")
+    @PreAuthorize("hasRole('Administrador') or @permisosCreditos.puedeEditar(authentication)")
     @PutMapping("/{tipo}/{idVehiculo}/{periodo}")
     public ResponseEntity<ApiResponse<CreditoVehiculoDTO>> asignar(
             @PathVariable String tipo,
