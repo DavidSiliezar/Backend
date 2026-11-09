@@ -36,7 +36,7 @@ public class MantenimientoRecordatorioService {
     static final int[] DIAS_AVISO = {7, 3, 1, 0};
     static final int DIAS_VENCIDO_MAXIMO = 14;
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final Set<String> OBSERVACIONES_NO_VIGENTES = Set.of("HISTORIAL_VEHICULO", "TICKET_COMBUSTIBLE");
+    private static final Set<String> OBSERVACIONES_NO_VIGENTES = Set.of("HISTORIAL_VEHICULO", "TICKET_COMBUSTIBLE", "PERSONAL_ASIGNADO");
 
     private final RegistromantenimientoRepository mantenimientoRepo;
     private final AsignacionvehiculoRepository asignacionRepo;

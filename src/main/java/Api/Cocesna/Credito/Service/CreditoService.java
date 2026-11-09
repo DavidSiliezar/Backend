@@ -71,7 +71,7 @@ public class CreditoService {
     private final AsignacionvehiculoRepository asignacionRepo;
 
     /** Observaciones de asignacion que no representan un vehiculo vigente del conductor. */
-    private static final Set<String> OBSERVACIONES_NO_VIGENTES = Set.of("HISTORIAL_VEHICULO", "TICKET_COMBUSTIBLE");
+    private static final Set<String> OBSERVACIONES_NO_VIGENTES = Set.of("HISTORIAL_VEHICULO", "TICKET_COMBUSTIBLE", "PERSONAL_ASIGNADO");
 
     public CreditoService(CreditoRepository repo, VehiculoRepository vehiculoRepo, UsuarioRepository usuarioRepo,
                           AsignacionvehiculoRepository asignacionRepo) {
