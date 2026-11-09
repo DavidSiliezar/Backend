@@ -38,33 +38,9 @@ public class AsignacionvehiculoService {
         if (jsonData == null) {
             throw new IllegalArgumentException("El dato no puede ser nulo");
         }
-        validarReglas(jsonData);
         AsignacionvehiculoEntity entity = convertirAEntity(jsonData);
         AsignacionvehiculoEntity entitySave = repo.save(entity);
         return convertirADTO(entitySave);
-    }
-
-    public static final String CONDUCTOR_ACTUAL = "CONDUCTOR_ACTUAL";
-    public static final String PERSONAL_ASIGNADO = "PERSONAL_ASIGNADO";
-
-    private void validarReglas(AsignacionvehiculoDTO dto) {
-        if (dto.getFkUsuario() == null || dto.getFkVehiculo() == null) return;
-        String obs = dto.getObservaciones();
-        List<AsignacionvehiculoEntity> delUsuario = repo.findByUsuarioId(dto.getFkUsuario());
-        if (PERSONAL_ASIGNADO.equals(obs)) {
-            Api.Cocesna.Usuario.Entity.UsuarioEntity usuario = usuarioRepo.findById(dto.getFkUsuario())
-                    .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado con id " + dto.getFkUsuario()));
-            if (usuario.getRol() != null && "Conductor".equalsIgnoreCase(usuario.getRol().getNombrerol())) {
-                throw new IllegalArgumentException("Los conductores se asignan como conductor del vehículo, no como personal.");
-            }
-            boolean repetido = delUsuario.stream().anyMatch(a -> PERSONAL_ASIGNADO.equals(a.getObservaciones())
-                    && a.getVehiculo() != null && dto.getFkVehiculo().equals(a.getVehiculo().getIdVehiculo()));
-            if (repetido) throw new IllegalArgumentException("Esa persona ya está asignada a este vehículo.");
-        } else if (CONDUCTOR_ACTUAL.equals(obs)) {
-            boolean enOtro = delUsuario.stream().anyMatch(a -> CONDUCTOR_ACTUAL.equals(a.getObservaciones())
-                    && a.getVehiculo() != null && !dto.getFkVehiculo().equals(a.getVehiculo().getIdVehiculo()));
-            if (enOtro) throw new IllegalArgumentException("El conductor ya está asignado a otro vehículo.");
-        }
     }
 
     public AsignacionvehiculoDTO convertirADTO(AsignacionvehiculoEntity entitySave) {

@@ -51,7 +51,7 @@ public class FallaService {
     private static final Set<String> ESTADOS_ABIERTOS = Set.of("PENDIENTE", "EN_REVISION");
     private static final Set<String> GRAVEDADES_ALTAS = Set.of("ALTA", "CRITICA");
     /** Asignaciones que ya no son un vehículo vigente del conductor (historial) o que solo sirven para tickets de combustible. */
-    private static final Set<String> OBSERVACIONES_NO_VIGENTES = Set.of("HISTORIAL_VEHICULO", "TICKET_COMBUSTIBLE", "PERSONAL_ASIGNADO");
+    private static final Set<String> OBSERVACIONES_NO_VIGENTES = Set.of("HISTORIAL_VEHICULO", "TICKET_COMBUSTIBLE");
     private static final ZoneId ZONA = ZoneId.of("America/El_Salvador");
     private static final long TAMANO_MAX_FOTO = 10L * 1024 * 1024;
 
