@@ -48,6 +48,13 @@ public class NotificacionEntity {
     @Column(name = "CLAVE_UNICA", length = 120, unique = true)
     private String claveUnica;
 
+    /**
+     * 1 = el usuario la eliminó de su bandeja. Se conserva la fila (borrado lógico) para que un recordatorio
+     * ya eliminado no se vuelva a enviar; una limpieza periódica la borra de verdad.
+     */
+    @Column(name = "ELIMINADA", nullable = false)
+    private Integer eliminada = 0;
+
     @Temporal(TemporalType.TIMESTAMP)
     @Column(name = "FECHA_CREACION", nullable = false)
     private Date fechaCreacion = new Date();

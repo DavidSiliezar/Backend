@@ -70,6 +70,17 @@ public class RegistromantenimientoEntity {
     @JoinColumn(name = "FK_RESPONSABLE")
     private UsuarioEntity responsable;
 
+    /** Hora de la cita (HH:mm, hora de El Salvador). Opcional: sin hora se asume 08:00 para los recordatorios. */
+    @Column(name = "HORA_PROGRAMADA", length = 5)
+    private String horaProgramada;
+
+    /**
+     * Recordatorios de ESTE mantenimiento: lista separada por comas (TRIMESTRE,SEMANA,DIA,HORA) o NINGUNO.
+     * Null = usar los recordatorios predeterminados que se editan en la pantalla de Mantenimiento.
+     */
+    @Column(name = "RECORDATORIOS", length = 60)
+    private String recordatorios;
+
     @Column(name = "IMAGEN", length = 250)
     private String imagen;
 

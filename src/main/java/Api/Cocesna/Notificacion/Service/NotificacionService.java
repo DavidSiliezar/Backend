@@ -13,9 +13,15 @@ import Api.Cocesna.Usuario.Repository.UsuarioRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import org.springframework.scheduling.annotation.Scheduled;
+
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -29,13 +35,19 @@ public class NotificacionService {
     private final PushSuscripcionRepository pushRepo;
     private final UsuarioRepository usuarioRepo;
     private final PushService push;
+    private final SimpMessagingTemplate messagingTemplate;
+
+    /** Tema WebSocket que avisa a los clientes conectados de que hay avisos nuevos (solo la señal, sin datos). */
+    public static final String TEMA_NOTIFICACIONES = "/topic/notificaciones";
 
     public NotificacionService(NotificacionRepository repo, PushSuscripcionRepository pushRepo,
-                               UsuarioRepository usuarioRepo, PushService push) {
+                               UsuarioRepository usuarioRepo, PushService push,
+                               SimpMessagingTemplate messagingTemplate) {
         this.repo = repo;
         this.pushRepo = pushRepo;
         this.usuarioRepo = usuarioRepo;
         this.push = push;
+        this.messagingTemplate = messagingTemplate;
     }
 
     // ------------------------------------------------------------------ avisos de conductores a gestion
@@ -45,9 +57,11 @@ public class NotificacionService {
 
     public static final String TIPO_EDICION_GALONAJE = "EDICION_GALONAJE";
     public static final String TIPO_SOLICITUD_CREDITO = "SOLICITUD_CREDITO";
+    public static final String TIPO_FALLA_NUEVA = "FALLA_NUEVA";
+    public static final String TIPO_FALLA_ESTADO = "FALLA_ESTADO";
 
     /** Pagina de la web donde el administrador y el tecnico revisan el combustible. */
-    private static final String URL_COMBUSTIBLE = "combustible.html";
+    private static final String URL_COMBUSTIBLE = "/pages/combustible.html";
 
     /**
      * Envia el aviso a cada Administrador y Tecnico de Mantenimiento activo (bandeja + push).
@@ -55,9 +69,15 @@ public class NotificacionService {
      */
     @Transactional
     public int notificarGestion(String tipo, String titulo, String mensaje) {
+        return notificarGestion(tipo, titulo, mensaje, URL_COMBUSTIBLE);
+    }
+
+    /** Igual que {@link #notificarGestion(String, String, String)} pero abriendo la pantalla indicada al tocar el aviso. */
+    @Transactional
+    public int notificarGestion(String tipo, String titulo, String mensaje, String url) {
         int enviados = 0;
         for (UsuarioEntity destino : usuarioRepo.findByRol_NombrerolIn(ROLES_GESTION)) {
-            if (notificar(destino, tipo, titulo, mensaje, URL_COMBUSTIBLE, null).isPresent()) enviados++;
+            if (notificar(destino, tipo, titulo, mensaje, url, null).isPresent()) enviados++;
         }
         return enviados;
     }
@@ -118,7 +138,33 @@ public class NotificacionService {
         NotificacionEntity guardada = repo.save(n);
 
         enviarPush(usuario.getIdUsuario(), guardada);
+        avisarTiempoReal();
         return Optional.of(guardada);
+    }
+
+    /**
+     * Avisa por WebSocket a los clientes conectados (web y app movil) para que actualicen su campanita al instante.
+     * Si hay una transaccion en curso se espera a que confirme, para que quien consulte ya vea el aviso guardado.
+     * Un fallo del canal en tiempo real nunca debe impedir que el aviso quede guardado.
+     */
+    private void avisarTiempoReal() {
+        Runnable emitir = () -> {
+            try {
+                messagingTemplate.convertAndSend(TEMA_NOTIFICACIONES, "UPDATE");
+            } catch (RuntimeException e) {
+                log.warn("No se pudo emitir la señal de notificaciones en tiempo real: {}", e.getMessage());
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    emitir.run();
+                }
+            });
+        } else {
+            emitir.run();
+        }
     }
 
     private void enviarPush(Integer idUsuario, NotificacionEntity n) {
@@ -142,29 +188,85 @@ public class NotificacionService {
 
     // ------------------------------------------------------------------ lectura
 
-    public Page<NotificacionDTO> listar(String correo, int page, int size) {
+    /** Bandeja del usuario: {@code estado} = todas (historial), nuevas (sin leer) o leidas. Las eliminadas no aparecen. */
+    public Page<NotificacionDTO> listar(String correo, String estado, int page, int size) {
         UsuarioEntity u = usuario(correo);
-        int tamano = Math.min(Math.max(size, 1), 50);
-        return repo.findByUsuario_IdUsuarioOrderByFechaCreacionDescIdNotificacionDesc(u.getIdUsuario(),
-                PageRequest.of(Math.max(page, 0), tamano)).map(this::aDTO);
+        PageRequest pagina = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50));
+        String e = estado == null ? "todas" : estado.trim().toLowerCase(Locale.ROOT);
+        return switch (e) {
+            case "nuevas", "nueva", "no-leidas" -> repo
+                    .findByUsuario_IdUsuarioAndEliminadaAndLeidaOrderByFechaCreacionDescIdNotificacionDesc(u.getIdUsuario(), 0, 0, pagina)
+                    .map(this::aDTO);
+            case "leidas", "leida" -> repo
+                    .findByUsuario_IdUsuarioAndEliminadaAndLeidaOrderByFechaCreacionDescIdNotificacionDesc(u.getIdUsuario(), 0, 1, pagina)
+                    .map(this::aDTO);
+            case "todas", "" -> repo
+                    .findByUsuario_IdUsuarioAndEliminadaOrderByFechaCreacionDescIdNotificacionDesc(u.getIdUsuario(), 0, pagina)
+                    .map(this::aDTO);
+            default -> throw new IllegalArgumentException("Estado no válido: " + estado + " (use todas, nuevas o leidas)");
+        };
     }
 
     public long contarNoLeidas(String correo) {
-        return repo.countByUsuario_IdUsuarioAndLeida(usuario(correo).getIdUsuario(), 0);
+        return repo.countByUsuario_IdUsuarioAndLeidaAndEliminada(usuario(correo).getIdUsuario(), 0, 0);
     }
 
     @Transactional
     public NotificacionDTO marcarLeida(String correo, Integer id) {
-        UsuarioEntity u = usuario(correo);
-        NotificacionEntity n = repo.findByIdNotificacionAndUsuario_IdUsuario(id, u.getIdUsuario())
-                .orElseThrow(() -> new ResourceNotFoundException("Notificación no encontrada con ID: " + id));
+        NotificacionEntity n = propia(correo, id);
         n.setLeida(1);
-        return aDTO(repo.save(n));
+        NotificacionDTO dto = aDTO(repo.save(n));
+        avisarTiempoReal(); // el contador se actualiza también en las demás pestañas/dispositivos del usuario
+        return dto;
+    }
+
+    /** Elimina una notificación de la bandeja del usuario (no afecta a las de otros usuarios). */
+    @Transactional
+    public void eliminar(String correo, Integer id) {
+        NotificacionEntity n = propia(correo, id);
+        n.setEliminada(1);
+        n.setLeida(1);
+        repo.save(n);
+        avisarTiempoReal();
+    }
+
+    /** Elimina varias a la vez: {@code alcance} = leidas (solo las ya leídas) o todas. Devuelve cuántas se eliminaron. */
+    @Transactional
+    public int eliminarVarias(String correo, String alcance) {
+        Integer id = usuario(correo).getIdUsuario();
+        String a = alcance == null ? "leidas" : alcance.trim().toLowerCase(Locale.ROOT);
+        int n = switch (a) {
+            case "leidas", "leida" -> repo.eliminarLeidas(id);
+            case "todas" -> repo.eliminarTodas(id);
+            default -> throw new IllegalArgumentException("Alcance no válido: " + alcance + " (use leidas o todas)");
+        };
+        if (n > 0) avisarTiempoReal();
+        return n;
+    }
+
+    /** Cada madrugada borra de verdad las notificaciones eliminadas hace más de 30 días. */
+    @Scheduled(cron = "0 30 3 * * *", zone = "America/El_Salvador")
+    @Transactional
+    public void limpiarEliminadas() {
+        try {
+            int borradas = repo.purgarEliminadasAnterioresA(new Date(System.currentTimeMillis() - 30L * 24 * 3600 * 1000));
+            if (borradas > 0) log.info("Notificaciones eliminadas depuradas: {}", borradas);
+        } catch (RuntimeException e) {
+            log.warn("No se pudo depurar las notificaciones eliminadas: {}", e.getMessage());
+        }
+    }
+
+    private NotificacionEntity propia(String correo, Integer id) {
+        UsuarioEntity u = usuario(correo);
+        return repo.findByIdNotificacionAndUsuario_IdUsuarioAndEliminada(id, u.getIdUsuario(), 0)
+                .orElseThrow(() -> new ResourceNotFoundException("Notificación no encontrada con ID: " + id));
     }
 
     @Transactional
     public int marcarTodasLeidas(String correo) {
-        return repo.marcarTodasLeidas(usuario(correo).getIdUsuario());
+        int marcadas = repo.marcarTodasLeidas(usuario(correo).getIdUsuario());
+        avisarTiempoReal();
+        return marcadas;
     }
 
     // ------------------------------------------------------------------ suscripciones push

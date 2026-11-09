@@ -28,12 +28,30 @@ public class NotificacionController {
         this.service = service;
     }
 
+    /** Bandeja del usuario. {@code estado}: todas (historial, por defecto), nuevas o leidas. */
     @GetMapping("/notificaciones")
     public ResponseEntity<ApiResponse<Page<NotificacionDTO>>> listar(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "todas") String estado,
             Authentication auth) {
-        return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.listar(auth.getName(), page, size)));
+        return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.listar(auth.getName(), estado, page, size)));
+    }
+
+    /** Elimina una notificación de la bandeja del usuario. */
+    @DeleteMapping("/notificaciones/{id}")
+    public ResponseEntity<ApiResponse<Void>> eliminar(@PathVariable Integer id, Authentication auth) {
+        service.eliminar(auth.getName(), id);
+        return ResponseEntity.ok(new ApiResponse<>(true, "Notificación eliminada", null));
+    }
+
+    /** Elimina varias: {@code alcance} = leidas (por defecto) o todas. */
+    @DeleteMapping("/notificaciones")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> eliminarVarias(
+            @RequestParam(defaultValue = "leidas") String alcance, Authentication auth) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("eliminadas", service.eliminarVarias(auth.getName(), alcance));
+        return ResponseEntity.ok(new ApiResponse<>(true, "Notificaciones eliminadas", r));
     }
 
     @GetMapping("/notificaciones/no-leidas")

@@ -34,6 +34,13 @@ public class CreditoController {
         this.messagingTemplate = messagingTemplate;
     }
 
+    private Api.Cocesna.Notificacion.Service.CreditoMinimoService creditoMinimo;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCreditoMinimo(Api.Cocesna.Notificacion.Service.CreditoMinimoService creditoMinimo) {
+        this.creditoMinimo = creditoMinimo;
+    }
+
     private void notifyClients() {
         try {
             messagingTemplate.convertAndSend("/topic/creditos", "UPDATE");
@@ -96,6 +103,7 @@ public class CreditoController {
             Authentication authentication) {
         CreditoVehiculoDTO dto = service.asignar(tipo, idVehiculo, periodo, body.getMonto(), authentication.getName());
         notifyClients();
+        if (creditoMinimo != null) creditoMinimo.revisarMesActualSinFallar();
         return ResponseEntity.ok(new ApiResponse<>(true, "Crédito actualizado exitosamente", dto));
     }
 }

@@ -39,6 +39,14 @@ public class RegistromantenimientoDTO {
 
     private Integer fkAccidente;
 
+    /** Hora de la cita "HH:mm" (opcional; sirve para los recordatorios de 24 h y 1 h antes). */
+    @jakarta.validation.constraints.Pattern(regexp = "^$|^([01]\\d|2[0-3]):[0-5]\\d$", message = "La hora debe tener el formato HH:mm")
+    private String horaProgramada;
+
+    /** TRIMESTRE,SEMANA,DIA,HORA (o TODAS / NINGUNO). Null = recordatorios predeterminados. */
+    @Size(max = 60, message = "Recordatorios no válidos")
+    private String recordatorios;
+
     // Campos enriquecidos de solo lectura
     private String nombreEstado;
     private String nombrePrioridad;

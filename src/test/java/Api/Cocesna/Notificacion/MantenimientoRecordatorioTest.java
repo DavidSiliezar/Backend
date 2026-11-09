@@ -4,7 +4,9 @@ import Api.Cocesna.Asignacionvehiculo.Entity.AsignacionvehiculoEntity;
 import Api.Cocesna.Estadomantenimiento.Entity.EstadomantenimientoEntity;
 import Api.Cocesna.Marca.Entity.MarcaEntity;
 import Api.Cocesna.Modelo.Entity.ModeloEntity;
+import Api.Cocesna.Notificacion.DTO.RecordatorioConfigDTO;
 import Api.Cocesna.Notificacion.Entity.NotificacionEntity;
+import Api.Cocesna.Notificacion.Service.RecordatorioConfigService;
 import Api.Cocesna.Notificacion.Repository.NotificacionRepository;
 import Api.Cocesna.Notificacion.Service.MantenimientoRecordatorioService;
 import Api.Cocesna.Notificacion.Service.NotificacionService;
@@ -28,6 +30,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Date;
 import java.util.List;
@@ -36,15 +39,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
-@Import({MantenimientoRecordatorioService.class, NotificacionService.class, PushService.class})
+@Import({MantenimientoRecordatorioService.class, NotificacionService.class, PushService.class, RecordatorioConfigService.class})
 @TestPropertySource(properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
 class MantenimientoRecordatorioTest {
 
+    /** El servicio de avisos emite una señal WebSocket; en esta prueba de repositorio no hay broker. */
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    org.springframework.messaging.simp.SimpMessagingTemplate mensajeria;
+
     @Autowired TestEntityManager em;
     @Autowired MantenimientoRecordatorioService servicio;
+    @Autowired RecordatorioConfigService configuracion;
     @Autowired NotificacionRepository notificaciones;
 
     private static final LocalDate HOY = LocalDate.of(2026, 11, 10);
@@ -149,54 +157,168 @@ class MantenimientoRecordatorioTest {
         return notificaciones.findAll();
     }
 
+    private static LocalDateTime a(LocalDate dia, int hora, int minuto) {
+        return dia.atTime(hora, minuto);
+    }
+
+    private RegistromantenimientoEntity mantenimiento(LocalDate fecha, String hora, String recordatorios) {
+        RegistromantenimientoEntity r = new RegistromantenimientoEntity();
+        r.setFechaentrada(Date.from(fecha.atStartOfDay(ZoneId.systemDefault()).toInstant()));
+        r.setEstadoMantenimiento(programado);
+        r.setPrioridad(prioridad);
+        r.setVehiculo(vehiculo);
+        r.setTaller(taller);
+        r.setTipoMantenimiento(tipo);
+        r.setHoraProgramada(hora);
+        r.setRecordatorios(recordatorios);
+        em.persist(r);
+        em.flush();
+        em.clear();
+        return r;
+    }
+
+    private void config(String... avisos) {
+        RecordatorioConfigDTO dto = new RecordatorioConfigDTO();
+        dto.setMantenimientoAvisos(List.of(avisos));
+        configuracion.guardar(dto, null);
+        em.flush();
+        em.clear();
+    }
+
     @Test
-    @DisplayName("Avisa a los 7, 3, 1 y 0 días, y no en otros días")
-    void avisaEnLosDiasConfigurados() {
-        for (int dias : new int[]{7, 3, 1, 0}) {
+    @DisplayName("Por defecto avisa 90 días, 7 días, 24 h y 1 h antes de la cita (08:00 si no hay hora), y no en otros momentos")
+    void avisaEnLosMomentosPorDefecto() {
+        LocalDate cita = HOY.plusDays(100);
+        Object[][] casos = {
+                {cita.minusDays(90), 8, 5, "TRIMESTRE"},
+                {cita.minusDays(7), 8, 10, "SEMANA"},
+                {cita.minusDays(1), 8, 1, "DIA"},
+                {cita, 7, 5, "HORA"},
+        };
+        for (Object[] c : casos) {
             notificaciones.deleteAll();
             em.flush();
             em.clear();
-            mantenimiento(HOY.plusDays(dias), programado);
-            assertEquals(1, servicio.procesar(HOY), "debe avisar a " + dias + " días");
-            assertTrue(todas().get(0).getClaveUnica().contains("-d" + dias + "-"));
             em.getEntityManager().createQuery("DELETE FROM RegistromantenimientoEntity").executeUpdate();
+            RegistromantenimientoEntity r = mantenimiento(cita, null, null);
+            assertEquals(1, servicio.procesar(a((LocalDate) c[0], (int) c[1], (int) c[2])), "debe avisar: " + c[3]);
+            assertTrue(todas().get(0).getClaveUnica().startsWith("MANT-" + r.getIdRegistromantenimiento() + "-" + c[3] + "-"), "clave " + c[3]);
+            assertEquals("MANTENIMIENTO_RECORDATORIO", todas().get(0).getTipo());
         }
         notificaciones.deleteAll();
-        for (int dias : new int[]{6, 5, 4, 2}) {
-            mantenimiento(HOY.plusDays(dias), programado);
-        }
-        assertEquals(0, servicio.procesar(HOY), "días intermedios no generan aviso");
+        assertEquals(0, servicio.procesar(a(cita.minusDays(40), 12, 0)), "otros días no generan aviso");
+        assertEquals(0, servicio.procesar(a(cita.minusDays(7).plusDays(2), 8, 5)), "un aviso atrasado más del margen no se envía");
+        assertEquals(0, servicio.procesar(a(cita, 8, 30)), "ya pasó la hora de la cita");
     }
 
     @Test
     @DisplayName("Es idempotente: no repite el mismo recordatorio aunque el proceso corra varias veces")
     void noRepite() {
-        mantenimiento(HOY.plusDays(3), programado);
-        assertEquals(1, servicio.procesar(HOY));
-        assertEquals(0, servicio.procesar(HOY));
-        assertEquals(0, servicio.procesar(HOY));
+        mantenimiento(HOY.plusDays(10), null, null);
+        LocalDateTime ahora = a(HOY.plusDays(3), 8, 5); // 7 días antes
+        assertEquals(1, servicio.procesar(ahora));
+        assertEquals(0, servicio.procesar(ahora));
+        assertEquals(0, servicio.procesar(ahora.plusMinutes(10)));
         assertEquals(1, todas().size());
-        // al día siguiente toca el aviso de 1 día... el de 3 días no vuelve
-        assertEquals(0, servicio.procesar(HOY.plusDays(1)), "a 2 días no hay aviso");
-        assertEquals(1, servicio.procesar(HOY.plusDays(2)), "a 1 día sí");
+        // al día siguiente toca el de 24 h; el de 7 días no vuelve
+        assertEquals(1, servicio.procesar(a(HOY.plusDays(9), 8, 5)));
         assertEquals(2, todas().size());
+    }
+
+    @Test
+    @DisplayName("Cada mantenimiento puede traer sus propios recordatorios, y NINGUNO los desactiva")
+    void recordatoriosPorMantenimiento() {
+        LocalDate cita = HOY.plusDays(30);
+        mantenimiento(cita, null, "HORA");
+        assertEquals(0, servicio.procesar(a(cita.minusDays(7), 8, 5)), "SEMANA no está elegida");
+        assertEquals(0, servicio.procesar(a(cita.minusDays(1), 8, 5)), "DIA no está elegido");
+        assertEquals(1, servicio.procesar(a(cita, 7, 5)), "HORA sí");
+
+        notificaciones.deleteAll();
+        em.getEntityManager().createQuery("DELETE FROM RegistromantenimientoEntity").executeUpdate();
+        mantenimiento(cita, null, "NINGUNO");
+        assertEquals(0, servicio.procesar(a(cita.minusDays(7), 8, 5)));
+        assertEquals(0, servicio.procesar(a(cita, 7, 5)));
+    }
+
+    @Test
+    @DisplayName("Los recordatorios predeterminados se editan en la configuración y aplican a los mantenimientos sin los suyos")
+    void configuracionGlobal() {
+        config("DIA");
+        LocalDate cita = HOY.plusDays(30);
+        mantenimiento(cita, null, null);
+        assertEquals(0, servicio.procesar(a(cita.minusDays(7), 8, 5)));
+        assertEquals(1, servicio.procesar(a(cita.minusDays(1), 8, 5)));
+
+        config("TODAS");
+        assertEquals(List.of("TRIMESTRE", "SEMANA", "DIA", "HORA"), configuracion.obtener().getMantenimientoAvisos());
+        config();
+        assertTrue(configuracion.obtener().getMantenimientoAvisos().isEmpty());
+        assertEquals(0, servicio.procesar(a(cita, 7, 5)), "sin avisos activos no se envía nada");
+    }
+
+    @Test
+    @DisplayName("Con hora indicada, los avisos de 24 h y 1 h se calculan sobre esa hora")
+    void conHora() {
+        LocalDate cita = HOY.plusDays(30);
+        RegistromantenimientoEntity r = mantenimiento(cita, "14:30", null);
+        assertEquals(0, servicio.procesar(a(cita, 8, 5)), "a las 08:05 aún falta mucho para las 14:30");
+        assertEquals(1, servicio.procesar(a(cita, 13, 35)), "1 h antes de las 14:30");
+        NotificacionEntity n = todas().get(0);
+        assertTrue(n.getMensaje().contains("14:30"));
+        assertTrue(n.getMensaje().contains("1 hora"));
+        assertEquals(0, servicio.procesar(a(cita, 14, 45)), "ya pasó la hora de la cita");
+        assertNotNull(r.getIdRegistromantenimiento());
+    }
+
+    @Test
+    @DisplayName("El responsable del mantenimiento también recibe los recordatorios, pero no el aviso al programar")
+    void responsableRecibeRecordatorios() {
+        UsuarioEntity responsable = usuario("resp@test.com", "R1", "00000000-9", "7000-0009");
+        em.flush();
+        RegistromantenimientoEntity r = new RegistromantenimientoEntity();
+        LocalDate cita = HOY.plusDays(30);
+        r.setFechaentrada(Date.from(cita.atStartOfDay(ZoneId.systemDefault()).toInstant()));
+        r.setEstadoMantenimiento(programado);
+        r.setPrioridad(prioridad);
+        r.setVehiculo(vehiculo);
+        r.setTaller(taller);
+        r.setTipoMantenimiento(tipo);
+        r.setResponsable(responsable);
+        em.persist(r);
+        em.flush();
+        em.clear();
+
+        assertEquals(1, servicio.notificarProgramacion(r.getIdRegistromantenimiento()), "al programar solo el conductor");
+        assertEquals(2, servicio.procesar(a(cita.minusDays(1), 8, 5)), "en el recordatorio, conductor y responsable");
     }
 
     @Test
     @DisplayName("Si pasó la fecha y sigue programado, avisa una sola vez como vencido")
     void vencido() {
         mantenimiento(HOY.minusDays(2), programado);
-        assertEquals(1, servicio.procesar(HOY));
+        assertEquals(1, servicio.procesar(a(HOY, 9, 0)));
         assertEquals("MANTENIMIENTO_VENCIDO", todas().get(0).getTipo());
-        assertEquals(0, servicio.procesar(HOY.plusDays(1)));
+        assertEquals(0, servicio.procesar(a(HOY.plusDays(1), 9, 0)));
     }
 
     @Test
     @DisplayName("Solo los mantenimientos en estado Programado generan avisos")
     void soloProgramados() {
         mantenimiento(HOY.plusDays(1), enProceso);
-        assertEquals(0, servicio.procesar(HOY));
+        assertEquals(0, servicio.procesar(a(HOY, 8, 5)));
         assertTrue(todas().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Las listas de recordatorios se validan y normalizan")
+    void normalizacion() {
+        assertNull(RecordatorioConfigService.normalizarAvisosDeMantenimiento(null));
+        assertNull(RecordatorioConfigService.normalizarAvisosDeMantenimiento("  "));
+        assertEquals("SEMANA,HORA", RecordatorioConfigService.normalizarAvisosDeMantenimiento("hora, semana"));
+        assertEquals("TRIMESTRE,SEMANA,DIA,HORA", RecordatorioConfigService.normalizarAvisosDeMantenimiento("todas"));
+        assertEquals("NINGUNO", RecordatorioConfigService.normalizarAvisosDeMantenimiento("ninguno"));
+        assertThrows(IllegalArgumentException.class, () -> RecordatorioConfigService.normalizarAvisosDeMantenimiento("SEMANA,YA"));
     }
 
     @Test
@@ -212,7 +334,7 @@ class MantenimientoRecordatorioTest {
         em.flush();
 
         mantenimiento(HOY.plusDays(1), programado);
-        assertEquals(2, servicio.procesar(HOY));
+        assertEquals(2, servicio.procesar(a(HOY, 8, 5)));
         List<String> destinos = todas().stream().map(n -> n.getUsuario().getCorreo()).sorted().toList();
         assertEquals(List.of("cond2@test.com", "cond@test.com"), destinos);
     }

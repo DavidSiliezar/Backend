@@ -10,6 +10,7 @@ import Api.Cocesna.Falla.Entity.FallaEntity;
 import Api.Cocesna.Falla.Repository.CategoriaFallaRepository;
 import Api.Cocesna.Falla.Repository.FallaRepository;
 import Api.Cocesna.Falla.Service.FallaService;
+import Api.Cocesna.Notificacion.Service.NotificacionService;
 import Api.Cocesna.Rol.Entity.RolEntity;
 import Api.Cocesna.Usuario.Entity.UsuarioEntity;
 import Api.Cocesna.Usuario.Repository.UsuarioRepository;
@@ -40,6 +41,7 @@ class FallaServiceTest {
     private AsignacionvehiculoRepository asignacionRepo;
     private CloudinaryService cloudinary;
     private CategoriaFallaRepository categoriaRepo;
+    private NotificacionService notificaciones;
     private FallaService service;
 
     private UsuarioEntity conductor;
@@ -54,7 +56,8 @@ class FallaServiceTest {
         asignacionRepo = mock(AsignacionvehiculoRepository.class);
         cloudinary = mock(CloudinaryService.class);
         categoriaRepo = mock(CategoriaFallaRepository.class);
-        service = new FallaService(repo, usuarioRepo, vehiculoRepo, asignacionRepo, cloudinary, categoriaRepo);
+        notificaciones = mock(NotificacionService.class);
+        service = new FallaService(repo, usuarioRepo, vehiculoRepo, asignacionRepo, cloudinary, categoriaRepo, notificaciones);
 
         conductor = usuario(7, "Carlos", "Conductor", "Conductor");
         admin = usuario(1, "Ana", "Admin", "Administrador");
@@ -142,6 +145,33 @@ class FallaServiceTest {
         assertEquals(7, resultado.getFkUsuario());
         assertEquals("P001", resultado.getPlacaVehiculo());
         assertNotNull(resultado.getFechaReporte());
+    }
+
+    @Test
+    @DisplayName("Al reportar una falla se avisa a administradores y técnicos (bandeja + tiempo real)")
+    void avisaAGestionAlReportar() throws IOException {
+        asignar(1, "CONDUCTOR_ACTUAL");
+
+        service.crear(dto(1), null, "conductor@test.com");
+
+        org.mockito.ArgumentCaptor<String> titulo = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.ArgumentCaptor<String> mensaje = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(notificaciones).notificarGestion(eq(NotificacionService.TIPO_FALLA_NUEVA), titulo.capture(), mensaje.capture(),
+                eq("/pages/reporteFallas.html"));
+        assertTrue(titulo.getValue().contains("alta"));
+        assertTrue(mensaje.getValue().contains("Carlos Conductor"));
+        assertTrue(mensaje.getValue().contains("P001"));
+    }
+
+    @Test
+    @DisplayName("Si no se puede guardar el reporte no se avisa a nadie")
+    void noAvisaSiFallaElGuardado() {
+        asignar(1, "CONDUCTOR_ACTUAL");
+        when(repo.save(any(FallaEntity.class))).thenThrow(new RuntimeException("db"));
+
+        assertThrows(RuntimeException.class, () -> service.crear(dto(1), null, "conductor@test.com"));
+
+        verifyNoInteractions(notificaciones);
     }
 
     @Test
@@ -303,6 +333,41 @@ class FallaServiceTest {
         assertEquals(2, resultado.getFkResponsable());
         assertEquals("Tina Tecnico", resultado.getNombreResponsable());
         assertNotNull(resultado.getFechaActualizacion());
+    }
+
+    @Test
+    @DisplayName("Al cambiar el estado se avisa al conductor que reportó la falla")
+    void avisaAlConductorDelCambio() {
+        FallaEntity f = falla(13, conductor, "PENDIENTE");
+        when(repo.findById(13)).thenReturn(Optional.of(f));
+        FallaEstadoDTO body = new FallaEstadoDTO();
+        body.setEstado("EN_REVISION");
+
+        service.cambiarEstado(13, body, "tecnico@test.com");
+
+        org.mockito.ArgumentCaptor<String> mensaje = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(notificaciones).notificar(eq(conductor), eq(NotificacionService.TIPO_FALLA_ESTADO), anyString(), mensaje.capture(),
+                eq("/pages/conductor/fallas.html"), isNull());
+        assertTrue(mensaje.getValue().contains("En revisión"));
+        assertTrue(mensaje.getValue().contains("P001"));
+    }
+
+    @Test
+    @DisplayName("No se avisa si el estado y la nota no cambiaron, ni cuando el conductor cambia su propio reporte")
+    void noAvisaSinCambioNiAUnoMismo() {
+        FallaEntity sinCambio = falla(14, conductor, "EN_REVISION");
+        when(repo.findById(14)).thenReturn(Optional.of(sinCambio));
+        FallaEstadoDTO igual = new FallaEstadoDTO();
+        igual.setEstado("EN_REVISION");
+        service.cambiarEstado(14, igual, "tecnico@test.com");
+
+        FallaEntity propia = falla(15, tecnico, "PENDIENTE");
+        when(repo.findById(15)).thenReturn(Optional.of(propia));
+        FallaEstadoDTO revision = new FallaEstadoDTO();
+        revision.setEstado("EN_REVISION");
+        service.cambiarEstado(15, revision, "tecnico@test.com");
+
+        verifyNoInteractions(notificaciones);
     }
 
     @Test
