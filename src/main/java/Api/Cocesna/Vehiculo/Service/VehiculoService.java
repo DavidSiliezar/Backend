@@ -7,6 +7,7 @@ import Api.Cocesna.Detallemantenimiento.Repository.DetallemantenimientoRepositor
 import Api.Cocesna.Exception.ResourceNotFoundException;
 import Api.Cocesna.Registromantenimiento.Repository.RegistromantenimientoRepository;
 import Api.Cocesna.Tipo.Repository.TipoRepository;
+import Api.Cocesna.Vehiculo.EstadoPoliza;
 import Api.Cocesna.Vehiculo.DTO.VehiculoDTO;
 import Api.Cocesna.Vehiculo.Entity.VehiculoEntity;
 import Api.Cocesna.Vehiculo.Repository.VehiculoRepository;
@@ -117,7 +118,12 @@ public class VehiculoService {
         objDTO.setKilometraje(entitySave.getKilometraje());
         objDTO.setNumerovin(entitySave.getNumerovin());
         objDTO.setTipoCombustible(entitySave.getTipocombustible());
-
+        objDTO.setAseguradora(entitySave.getAseguradora());
+        objDTO.setPoliza(entitySave.getPoliza());
+        objDTO.setVencimientoPoliza(entitySave.getVencimientoPoliza());
+        java.time.LocalDate hoy = EstadoPoliza.hoy();
+        objDTO.setEstadoPoliza(EstadoPoliza.calcular(entitySave.getPoliza(), entitySave.getVencimientoPoliza(), hoy));
+        objDTO.setDiasVencimientoPoliza(EstadoPoliza.diasParaVencer(entitySave.getVencimientoPoliza(), hoy));
         objDTO.setEstado(entitySave.getEstado());
         objDTO.setImagen(entitySave.getImagen());
         objDTO.setImagenPublicId(entitySave.getImagenPublicId());
@@ -142,7 +148,7 @@ public class VehiculoService {
         objEntity.setKilometraje(jsonData.getKilometraje());
         objEntity.setNumerovin(jsonData.getNumerovin());
         objEntity.setTipocombustible(jsonData.getTipoCombustible());
-
+        aplicarPoliza(objEntity, jsonData);
         objEntity.setEstado(jsonData.getEstado());
         objEntity.setImagen(jsonData.getImagen());
         objEntity.setImagenPublicId(jsonData.getImagenPublicId());
@@ -150,6 +156,21 @@ public class VehiculoService {
             objEntity.setTipo(tipoRepo.getReferenceById(jsonData.getFkTipo()));
         }
         return objEntity;
+    }
+
+    private static void aplicarPoliza(VehiculoEntity entidad, VehiculoDTO dto) {
+        if (dto.getPoliza() == null && dto.getAseguradora() == null) return;
+        String poliza = dto.getPoliza() == null ? "" : dto.getPoliza().trim();
+        String aseguradora = dto.getAseguradora() == null ? "" : dto.getAseguradora().trim();
+        if (!poliza.isEmpty() && aseguradora.isEmpty()) {
+            throw new IllegalArgumentException("Seleccione la aseguradora de la póliza");
+        }
+        if (!poliza.isEmpty() && dto.getVencimientoPoliza() == null) {
+            throw new IllegalArgumentException("Indique la fecha de vencimiento de la póliza");
+        }
+        entidad.setPoliza(poliza.isEmpty() ? null : poliza.toUpperCase());
+        entidad.setAseguradora(aseguradora.isEmpty() ? null : aseguradora);
+        entidad.setVencimientoPoliza(poliza.isEmpty() ? null : dto.getVencimientoPoliza());
     }
 
     public org.springframework.data.domain.Page<VehiculoDTO> listarTodos(int page, int size, String sort) {
@@ -216,6 +237,7 @@ public class VehiculoService {
         if (dto.getTipoCombustible() != null && !dto.getTipoCombustible().isBlank()) {
             entidad.setTipocombustible(dto.getTipoCombustible());
         }
+        aplicarPoliza(entidad, dto);
         entidad.setEstado(dto.getEstado());
         if (dto.getFkTipo() != null) {
             entidad.setTipo(tipoRepo.getReferenceById(dto.getFkTipo()));

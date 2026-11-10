@@ -28,6 +28,19 @@ public class VehiculoDTO {
     @Pattern(regexp = "^(Diésel|Diesel|Gasolina)$", message = "El tipo de combustible del vehículo debe ser Diésel o Gasolina")
     private String tipoCombustible;
 
+    @Size(max = 100, message = "La aseguradora no puede superar 100 caracteres")
+    private String aseguradora;
+
+    @Size(max = 100, message = "La póliza no puede superar 100 caracteres")
+    @Pattern(regexp = "^[A-Za-z0-9#./ -]*$", message = "La póliza solo admite letras, números, guiones, puntos, # y /")
+    private String poliza;
+
+    @com.fasterxml.jackson.annotation.JsonFormat(pattern = "yyyy-MM-dd")
+    private java.util.Date vencimientoPoliza;
+
+    private String estadoPoliza;
+    private Long diasVencimientoPoliza;
+
     @NotBlank(message = "El estado es obligatorio")
     @Pattern(regexp = "^(Operativo|Mantenimiento|Revisión|En uso)$", message = "El estado debe ser: Operativo, Mantenimiento, Revisión o En uso")
     private String estado;

@@ -40,6 +40,15 @@ public class VehiculoEntity {
     @Column(name = "TIPOCOMBUSTIBLE", length = 30)
     private String tipocombustible;
 
+    @Column(name = "ASEGURADORA", length = 100)
+    private String aseguradora;
+
+    @Column(name = "POLIZA", length = 100)
+    private String poliza;
+
+    @Temporal(TemporalType.DATE)
+    @Column(name = "VENCIMIENTOPOLIZA")
+    private java.util.Date vencimientoPoliza;
 
 
     @Column(name = "ESTADO", nullable = false, length = 30)
