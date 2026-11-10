@@ -146,6 +146,25 @@ public class FallaService {
 
     // ------------------------------------------------------------------ crear
 
+    public static final double MAX_AVANCE_KM = 5000;
+    public static final double MAX_KILOMETRAJE = 2_000_000;
+
+    public static void validarKilometraje(Double km, Double registrado) {
+        if (km == null) return;
+        if (km.isNaN() || km < 0 || km > MAX_KILOMETRAJE) {
+            throw new IllegalArgumentException("El kilometraje ingresado no es válido.");
+        }
+        if (registrado == null) return;
+        if (km < registrado) {
+            throw new IllegalArgumentException(String.format(Locale.US,
+                    "El kilometraje no puede ser menor al registrado del vehículo (%,.0f km).", registrado));
+        }
+        if (km - registrado > MAX_AVANCE_KM) {
+            throw new IllegalArgumentException(String.format(Locale.US,
+                    "El kilometraje no puede superar en más de %,.0f km al último registrado (%,.0f km).", MAX_AVANCE_KM, registrado));
+        }
+    }
+
     @Transactional
     public FallaDTO crear(FallaDTO dto, MultipartFile foto, String correo) throws IOException {
         UsuarioEntity usuario = usuarioActual(correo);
@@ -169,6 +188,7 @@ public class FallaService {
         entity.setCategoria(validarCategoria(dto.getCategoria()));
         entity.setGravedad(normalizar(dto.getGravedad(), GRAVEDADES, "gravedad"));
         entity.setDescripcion(dto.getDescripcion().trim());
+        validarKilometraje(dto.getKilometraje(), vehiculo.getKilometraje());
         entity.setKilometraje(dto.getKilometraje());
         entity.setEstado("PENDIENTE");
         entity.setFechaReporte(ahora());
