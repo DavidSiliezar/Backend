@@ -23,9 +23,15 @@ import java.util.Map;
 public class NotificacionController {
 
     private final NotificacionService service;
+    private final Api.Cocesna.SolicitudCredito.Service.SolicitudCreditoService solicitudes;
+    private final org.springframework.messaging.simp.SimpMessagingTemplate messagingTemplate;
 
-    public NotificacionController(NotificacionService service) {
+    public NotificacionController(NotificacionService service,
+                                  Api.Cocesna.SolicitudCredito.Service.SolicitudCreditoService solicitudes,
+                                  org.springframework.messaging.simp.SimpMessagingTemplate messagingTemplate) {
         this.service = service;
+        this.solicitudes = solicitudes;
+        this.messagingTemplate = messagingTemplate;
     }
 
     /** Bandeja del usuario. {@code estado}: todas (historial, por defecto), nuevas o leidas. */
@@ -79,7 +85,12 @@ public class NotificacionController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> solicitarCredito(
             @Valid @RequestBody SolicitudCreditoDTO dto, Authentication auth) {
         Map<String, Object> r = new LinkedHashMap<>();
-        r.put("avisados", service.solicitarCredito(dto, auth.getName()));
+        r.put("avisados", solicitudes.crear(dto, auth.getName()));
+        try {
+            messagingTemplate.convertAndSend("/topic/solicitudes-credito", "UPDATE");
+        } catch (Exception ignored) {
+            // el aviso en tiempo real es opcional
+        }
         return ResponseEntity.ok(new ApiResponse<>(true, "Solicitud enviada al administrador y al técnico de mantenimiento", r));
     }
 

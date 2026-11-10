@@ -1,0 +1,215 @@
+package Api.Cocesna.SolicitudCredito.Service;
+
+import Api.Cocesna.Asignacionvehiculo.Entity.AsignacionvehiculoEntity;
+import Api.Cocesna.Asignacionvehiculo.Repository.AsignacionvehiculoRepository;
+import Api.Cocesna.Credito.Service.CreditoService;
+import Api.Cocesna.Exception.ResourceNotFoundException;
+import Api.Cocesna.Notificacion.DTO.SolicitudCreditoDTO;
+import Api.Cocesna.Notificacion.Service.NotificacionService;
+import Api.Cocesna.SolicitudCredito.DTO.ResolverSolicitudDTO;
+import Api.Cocesna.SolicitudCredito.DTO.SolicitudCreditoVistaDTO;
+import Api.Cocesna.SolicitudCredito.Entity.SolicitudCreditoEntity;
+import Api.Cocesna.SolicitudCredito.Repository.SolicitudCreditoRepository;
+import Api.Cocesna.Usuario.Entity.UsuarioEntity;
+import Api.Cocesna.Usuario.Repository.UsuarioRepository;
+import Api.Cocesna.Vehiculo.Entity.VehiculoEntity;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Solicitudes de creditos de combustible: el conductor las crea desde la app, la gestion (Administrador / Tecnico)
+ * las revisa en la web. Aprobar suma el monto al credito de combustible del mes actual del vehiculo.
+ */
+@Service
+@Transactional(readOnly = true)
+public class SolicitudCreditoService {
+
+    public static final String URL_GESTION = "/pages/solicitudesCredito.html";
+    public static final String URL_CONDUCTOR = "/pages/conductor/combustible.html";
+    public static final String TIPO_SOLICITUD_RESUELTA = "SOLICITUD_CREDITO_RESUELTA";
+
+    private static final Set<String> OBSERVACIONES_NO_VIGENTES = Set.of("HISTORIAL_VEHICULO", "TICKET_COMBUSTIBLE");
+
+    private final SolicitudCreditoRepository repo;
+    private final UsuarioRepository usuarioRepo;
+    private final AsignacionvehiculoRepository asignacionRepo;
+    private final NotificacionService notificaciones;
+    private final CreditoService creditoService;
+
+    public SolicitudCreditoService(SolicitudCreditoRepository repo, UsuarioRepository usuarioRepo,
+                                   AsignacionvehiculoRepository asignacionRepo, NotificacionService notificaciones,
+                                   CreditoService creditoService) {
+        this.repo = repo;
+        this.usuarioRepo = usuarioRepo;
+        this.asignacionRepo = asignacionRepo;
+        this.notificaciones = notificaciones;
+        this.creditoService = creditoService;
+    }
+
+    // ------------------------------------------------------------------ conductor
+
+    /** Guarda la solicitud y avisa a la gestion. @return cuantos usuarios recibieron el aviso. */
+    @Transactional
+    public int crear(SolicitudCreditoDTO dto, String correo) {
+        boolean tieneMonto = dto.getMonto() != null && dto.getMonto() > 0;
+        boolean tieneGalones = dto.getGalones() != null && dto.getGalones() > 0;
+        if (!tieneMonto && !tieneGalones) {
+            throw new IllegalArgumentException("Indica el monto o la cantidad de galones que necesitas");
+        }
+        UsuarioEntity conductor = usuario(correo);
+
+        SolicitudCreditoEntity s = new SolicitudCreditoEntity();
+        s.setConductor(conductor);
+        s.setVehiculo(vehiculoAsignado(conductor));
+        if (tieneMonto) s.setMonto(BigDecimal.valueOf(dto.getMonto()).setScale(2, RoundingMode.HALF_UP));
+        if (tieneGalones) s.setGalones(BigDecimal.valueOf(dto.getGalones()).setScale(2, RoundingMode.HALF_UP));
+        String motivo = dto.getMotivo() == null ? null : dto.getMotivo().trim();
+        s.setMotivo(motivo == null || motivo.isEmpty() ? null : motivo);
+        s.setEstado(SolicitudCreditoEntity.PENDIENTE);
+        s.setFechaSolicitud(new Date());
+        repo.save(s);
+
+        String mensaje = NotificacionService.nombreCompleto(conductor) + " solicita créditos de combustible: " + pedido(s)
+                + (s.getVehiculo() != null ? " (" + s.getVehiculo().getPlaca() + ")" : "") + ".";
+        if (s.getMotivo() != null) mensaje += " Motivo: " + s.getMotivo();
+        return notificaciones.notificarGestion(NotificacionService.TIPO_SOLICITUD_CREDITO,
+                "Solicitud de créditos de combustible", mensaje, URL_GESTION);
+    }
+
+    public List<SolicitudCreditoVistaDTO> misSolicitudes(String correo) {
+        UsuarioEntity u = usuario(correo);
+        return repo.delConductor(u.getIdUsuario()).stream().map(SolicitudCreditoService::aVista).collect(Collectors.toList());
+    }
+
+    // ------------------------------------------------------------------ gestion
+
+    public List<SolicitudCreditoVistaDTO> listar(String estadoRaw) {
+        String estado = normalizarEstado(estadoRaw);
+        return repo.listar(estado).stream().map(SolicitudCreditoService::aVista).collect(Collectors.toList());
+    }
+
+    public long pendientes() {
+        return repo.countByEstado(SolicitudCreditoEntity.PENDIENTE);
+    }
+
+    @Transactional
+    public SolicitudCreditoVistaDTO aprobar(Integer id, ResolverSolicitudDTO dto, String correo) {
+        SolicitudCreditoEntity s = pendiente(id);
+        if (s.getVehiculo() == null) {
+            throw new IllegalArgumentException("El conductor no tenía vehículo asignado al pedir el crédito; asígnelo desde Créditos.");
+        }
+        BigDecimal monto = dto == null ? null : dto.getMontoAprobado();
+        if (monto == null) monto = s.getMonto();
+        if (monto == null || monto.signum() <= 0) {
+            throw new IllegalArgumentException("Indique el monto en dólares que se suma al crédito de combustible");
+        }
+        monto = monto.setScale(2, RoundingMode.HALF_UP);
+        creditoService.sumarAlMesActual(CreditoService.COMBUSTIBLE, s.getVehiculo().getIdVehiculo(), monto, correo);
+
+        cerrar(s, SolicitudCreditoEntity.APROBADA, monto, dto == null ? null : dto.getRespuesta(), correo);
+        String mensaje = String.format(Locale.US, "Se aprobaron $%.2f de crédito de combustible para %s este mes.",
+                monto, s.getVehiculo().getPlaca());
+        if (s.getRespuesta() != null) mensaje += " " + s.getRespuesta();
+        notificaciones.notificar(s.getConductor(), TIPO_SOLICITUD_RESUELTA, "Solicitud de crédito aprobada", mensaje, URL_CONDUCTOR, null);
+        return aVista(s);
+    }
+
+    @Transactional
+    public SolicitudCreditoVistaDTO rechazar(Integer id, ResolverSolicitudDTO dto, String correo) {
+        SolicitudCreditoEntity s = pendiente(id);
+        cerrar(s, SolicitudCreditoEntity.RECHAZADA, null, dto == null ? null : dto.getRespuesta(), correo);
+        String mensaje = "Tu solicitud de créditos de combustible (" + pedido(s) + ") fue rechazada."
+                + (s.getRespuesta() != null ? " Motivo: " + s.getRespuesta() : "");
+        notificaciones.notificar(s.getConductor(), TIPO_SOLICITUD_RESUELTA, "Solicitud de crédito rechazada", mensaje, URL_CONDUCTOR, null);
+        return aVista(s);
+    }
+
+    // ------------------------------------------------------------------ internos
+
+    private void cerrar(SolicitudCreditoEntity s, String estado, BigDecimal montoAprobado, String respuesta, String correo) {
+        String r = respuesta == null ? null : respuesta.trim();
+        s.setEstado(estado);
+        s.setMontoAprobado(montoAprobado);
+        s.setRespuesta(r == null || r.isEmpty() ? null : r);
+        s.setResolvio(usuarioRepo.findByCorreoIgnoreCase(correo).orElse(null));
+        s.setFechaResolucion(new Date());
+        repo.save(s);
+    }
+
+    private SolicitudCreditoEntity pendiente(Integer id) {
+        SolicitudCreditoEntity s = repo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Solicitud no encontrada con ID: " + id));
+        if (!SolicitudCreditoEntity.PENDIENTE.equals(s.getEstado())) {
+            throw new IllegalArgumentException("La solicitud ya fue " + s.getEstado().toLowerCase(Locale.ROOT));
+        }
+        return s;
+    }
+
+    private VehiculoEntity vehiculoAsignado(UsuarioEntity u) {
+        return asignacionRepo.findByUsuarioId(u.getIdUsuario()).stream()
+                .filter(a -> a.getObservaciones() == null || !OBSERVACIONES_NO_VIGENTES.contains(a.getObservaciones()))
+                .map(AsignacionvehiculoEntity::getVehiculo)
+                .filter(v -> v != null)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private UsuarioEntity usuario(String correo) {
+        return usuarioRepo.findByCorreoIgnoreCase(correo)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
+    }
+
+    static String normalizarEstado(String estado) {
+        if (estado == null || estado.isBlank() || "todas".equalsIgnoreCase(estado.trim())) return null;
+        String e = estado.trim();
+        if (SolicitudCreditoEntity.PENDIENTE.equalsIgnoreCase(e)) return SolicitudCreditoEntity.PENDIENTE;
+        if (SolicitudCreditoEntity.APROBADA.equalsIgnoreCase(e)) return SolicitudCreditoEntity.APROBADA;
+        if (SolicitudCreditoEntity.RECHAZADA.equalsIgnoreCase(e)) return SolicitudCreditoEntity.RECHAZADA;
+        throw new IllegalArgumentException("Estado inválido. Use Pendiente, Aprobada o Rechazada");
+    }
+
+    private static String pedido(SolicitudCreditoEntity s) {
+        StringBuilder p = new StringBuilder();
+        if (s.getGalones() != null) p.append(String.format(Locale.US, "%.2f gal", s.getGalones()));
+        if (s.getMonto() != null) {
+            if (p.length() > 0) p.append(" / ");
+            p.append(String.format(Locale.US, "$%.2f", s.getMonto()));
+        }
+        return p.toString();
+    }
+
+    static SolicitudCreditoVistaDTO aVista(SolicitudCreditoEntity s) {
+        SolicitudCreditoVistaDTO d = new SolicitudCreditoVistaDTO();
+        d.setIdSolicitud(s.getIdSolicitud());
+        UsuarioEntity c = s.getConductor();
+        if (c != null) {
+            d.setIdConductor(c.getIdUsuario());
+            d.setConductor(NotificacionService.nombreCompleto(c));
+            d.setCorreoConductor(c.getCorreo());
+        }
+        VehiculoEntity v = s.getVehiculo();
+        if (v != null) {
+            d.setIdVehiculo(v.getIdVehiculo());
+            d.setPlaca(v.getPlaca());
+            d.setTipoCombustibleVehiculo(v.getTipocombustible());
+        }
+        d.setMonto(s.getMonto());
+        d.setGalones(s.getGalones());
+        d.setMotivo(s.getMotivo());
+        d.setEstado(s.getEstado());
+        d.setMontoAprobado(s.getMontoAprobado());
+        d.setRespuesta(s.getRespuesta());
+        if (s.getResolvio() != null) d.setResueltoPor(NotificacionService.nombreCompleto(s.getResolvio()));
+        d.setFechaSolicitud(s.getFechaSolicitud());
+        d.setFechaResolucion(s.getFechaResolucion());
+        return d;
+    }
+}

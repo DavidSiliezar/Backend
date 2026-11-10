@@ -246,6 +246,24 @@ public class CreditoService {
         return construirFilas(tipo, periodo, List.of(vehiculo)).get(0);
     }
 
+    /**
+     * Suma {@code monto} al credito efectivo del mes actual del vehiculo (aprobacion de una solicitud del conductor).
+     * Si el mes heredaba su credito, se crea la fila del mes con el heredado + el monto.
+     */
+    @Transactional
+    public CreditoVehiculoDTO sumarAlMesActual(String tipoRaw, Integer idVehiculo, BigDecimal monto, String correoUsuario) {
+        String tipo = normalizarTipo(tipoRaw);
+        if (monto == null || monto.signum() <= 0) {
+            throw new IllegalArgumentException("El monto a sumar debe ser mayor a 0");
+        }
+        VehiculoEntity vehiculo = vehiculoRepo.findById(idVehiculo)
+                .orElseThrow(() -> new ResourceNotFoundException("Vehículo no encontrado con ID: " + idVehiculo));
+        YearMonth actual = YearMonth.now();
+        BigDecimal efectivo = construirFilas(tipo, actual, List.of(vehiculo)).get(0).getMonto();
+        BigDecimal nuevo = (efectivo == null ? BigDecimal.ZERO : efectivo).add(monto).setScale(2, RoundingMode.HALF_UP);
+        return asignar(tipo, idVehiculo, actual.toString(), nuevo, correoUsuario);
+    }
+
     // ------------------------------------------------------------------
     // Utilidades (visibles para pruebas)
     // ------------------------------------------------------------------
