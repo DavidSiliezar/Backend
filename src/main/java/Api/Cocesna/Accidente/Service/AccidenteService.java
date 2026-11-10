@@ -70,7 +70,15 @@ public class AccidenteService {
             }
             if (entitySave.getAsignacion().getUsuario() != null) {
                 objDTO.setFkUsuario(entitySave.getAsignacion().getUsuario().getIdUsuario());
-                objDTO.setNombreConductor(entitySave.getAsignacion().getUsuario().getNombre() + " " + entitySave.getAsignacion().getUsuario().getApellido());
+                Api.Cocesna.Usuario.Entity.UsuarioEntity conductor = entitySave.getAsignacion().getUsuario();
+                objDTO.setNombreConductor(conductor.getNombre() + " " + conductor.getApellido());
+                objDTO.setCorreoConductor(conductor.getCorreo());
+                objDTO.setTelefonoConductor(conductor.getTelefono());
+                objDTO.setDuiConductor(conductor.getDui());
+                objDTO.setCarnetConductor(conductor.getCarnet());
+                objDTO.setPaisConductor(conductor.getPais());
+                objDTO.setImagenConductor(conductor.getImagen());
+                objDTO.setConductorActivo(conductor.getActivo() == null || conductor.getActivo() != 0);
             }
         }
         return objDTO;

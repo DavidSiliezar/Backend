@@ -52,4 +52,11 @@ public class AccidenteDTO {
     private Integer fkVehiculo;
     private String placaVehiculo;
     private String nombreConductor;
+    private String correoConductor;
+    private String telefonoConductor;
+    private String duiConductor;
+    private String carnetConductor;
+    private String paisConductor;
+    private String imagenConductor;
+    private Boolean conductorActivo;
 }
