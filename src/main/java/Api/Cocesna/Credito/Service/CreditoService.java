@@ -37,15 +37,6 @@ import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-/**
- * Creditos mensuales por vehiculo (Combustible y Mantenimiento).
- *
- * Credito efectivo de un vehiculo en un mes:
- *  1) la fila de ese mes ("asignado");
- *  2) si no hay, la fila del mes anterior mas reciente ("heredado");
- *  3) si tampoco hay: queda en 0.00 ("sin_asignar"). Ningun tipo de credito se asigna por defecto: el credito de
- *     combustible es opcional y solo existe si alguien lo asigna.
- */
 @Slf4j
 @Service
 @Transactional(readOnly = true)
@@ -70,7 +61,6 @@ public class CreditoService {
     private final UsuarioRepository usuarioRepo;
     private final AsignacionvehiculoRepository asignacionRepo;
 
-    /** Observaciones de asignacion que no representan un vehiculo vigente del conductor. */
     private static final Set<String> OBSERVACIONES_NO_VIGENTES = Set.of("HISTORIAL_VEHICULO", "TICKET_COMBUSTIBLE");
 
     public CreditoService(CreditoRepository repo, VehiculoRepository vehiculoRepo, UsuarioRepository usuarioRepo,
@@ -81,11 +71,6 @@ public class CreditoService {
         this.asignacionRepo = asignacionRepo;
     }
 
-    // ------------------------------------------------------------------
-    // Lectura
-    // ------------------------------------------------------------------
-
-    /** Vehiculos (paginados y filtrables) con su credito efectivo, gastado y disponible del periodo. */
     public Page<CreditoVehiculoDTO> listar(String tipoRaw, String periodoRaw, String busqueda, int page, int size) {
         String tipo = normalizarTipo(tipoRaw);
         YearMonth periodo = parsearPeriodo(periodoRaw);
@@ -98,7 +83,6 @@ public class CreditoService {
         return new PageImpl<>(filas, pageable, vehiculos.getTotalElements());
     }
 
-    /** 12 meses de un anio: credito total asignado y gasto real. */
     public List<CreditoResumenMesDTO> resumenAnual(String tipoRaw, Integer anioRaw) {
         String tipo = normalizarTipo(tipoRaw);
         int anio = anioRaw != null ? anioRaw : YearMonth.now().getYear();
@@ -132,7 +116,6 @@ public class CreditoService {
         return resumen;
     }
 
-    /** Credito del mes actual de cada vehiculo, de ambos tipos. */
     public List<CreditoVigenteDTO> vigentes() {
         String periodo = YearMonth.now().toString();
         List<VehiculoEntity> vehiculos = repo.listarVehiculosConTipo();
@@ -162,10 +145,6 @@ public class CreditoService {
         return resultado;
     }
 
-    /**
-     * Creditos (Combustible y Mantenimiento) del mes del vehiculo asignado al usuario autenticado. Solo lectura.
-     * Devuelve dos filas (Combustible, Mantenimiento) o una lista vacia si no tiene vehiculo asignado.
-     */
     public List<CreditoVehiculoDTO> creditosDelVehiculoAsignado(String correo, String periodoRaw) {
         YearMonth periodo = parsearPeriodo(periodoRaw);
         UsuarioEntity usuario = correo == null ? null : usuarioRepo.findByCorreo(correo).orElse(null);
@@ -185,10 +164,6 @@ public class CreditoService {
         return filas;
     }
 
-    /**
-     * Resumen por vehiculo de un mes: todos los vehiculos con credito o gasto, ordenados de mayor a menor gasto.
-     * Alimenta el "Ver resumen" de la grafica de creditos mensuales.
-     */
     public List<CreditoVehiculoDTO> resumenPorVehiculo(String tipoRaw, String periodoRaw) {
         String tipo = normalizarTipo(tipoRaw);
         YearMonth periodo = parsearPeriodo(periodoRaw);
@@ -201,11 +176,6 @@ public class CreditoService {
         return filas;
     }
 
-    // ------------------------------------------------------------------
-    // Escritura
-    // ------------------------------------------------------------------
-
-    /** Crea o actualiza el credito de un vehiculo en un mes. Solo el mes actual y los futuros son editables. */
     @Transactional
     public CreditoVehiculoDTO asignar(String tipoRaw, Integer idVehiculo, String periodoRaw, BigDecimal monto,
                                       String correoUsuario) {
@@ -229,6 +199,12 @@ public class CreditoService {
         UsuarioEntity usuario = correoUsuario != null ? usuarioRepo.findByCorreo(correoUsuario).orElse(null) : null;
         BigDecimal montoFinal = monto.setScale(2, RoundingMode.UNNECESSARY);
 
+        BigDecimal gastado = gastoPorVehiculo(tipo, periodo, List.of(idVehiculo)).getOrDefault(idVehiculo, BigDecimal.ZERO);
+        if (montoFinal.compareTo(gastado) < 0) {
+            throw new IllegalArgumentException("No es posible realizar dicha acción: el crédito no puede ser menor a lo ya gastado en el mes ($"
+                    + gastado.setScale(2, RoundingMode.HALF_UP).toPlainString() + ")");
+        }
+
         CreditoEntity credito = repo.findByVehiculo_IdVehiculoAndTipoAndPeriodo(idVehiculo, tipo, periodo.toString())
                 .orElseGet(() -> {
                     CreditoEntity nuevo = new CreditoEntity();
@@ -246,10 +222,6 @@ public class CreditoService {
         return construirFilas(tipo, periodo, List.of(vehiculo)).get(0);
     }
 
-    /**
-     * Suma {@code monto} al credito efectivo del mes actual del vehiculo (aprobacion de una solicitud del conductor).
-     * Si el mes heredaba su credito, se crea la fila del mes con el heredado + el monto.
-     */
     @Transactional
     public CreditoVehiculoDTO sumarAlMesActual(String tipoRaw, Integer idVehiculo, BigDecimal monto, String correoUsuario) {
         String tipo = normalizarTipo(tipoRaw);
@@ -264,11 +236,6 @@ public class CreditoService {
         return asignar(tipo, idVehiculo, actual.toString(), nuevo, correoUsuario);
     }
 
-    // ------------------------------------------------------------------
-    // Utilidades (visibles para pruebas)
-    // ------------------------------------------------------------------
-
-    /** Acepta "combustible" / "Mantenimiento" en cualquier combinacion de mayusculas. */
     public static String normalizarTipo(String tipo) {
         if (tipo != null) {
             String t = tipo.trim();
@@ -278,7 +245,6 @@ public class CreditoService {
         throw new IllegalArgumentException("Tipo de crédito inválido. Use 'Combustible' o 'Mantenimiento'");
     }
 
-    /** null o vacio = mes actual. Formato estricto YYYY-MM. */
     public static YearMonth parsearPeriodo(String periodo) {
         if (periodo == null || periodo.isBlank()) return YearMonth.now();
         String p = periodo.trim();
@@ -302,10 +268,6 @@ public class CreditoService {
             throw new IllegalArgumentException("El monto admite como máximo 2 decimales");
         }
     }
-
-    // ------------------------------------------------------------------
-    // Internos
-    // ------------------------------------------------------------------
 
     private record Resuelto(BigDecimal monto, String origen, CreditoEntity fila) {}
 
@@ -333,7 +295,6 @@ public class CreditoService {
 
         String periodoTexto = periodo.toString();
         List<Integer> ids = vehiculos.stream().map(VehiculoEntity::getIdVehiculo).collect(Collectors.toList());
-        // Las listas IN se parten en bloques (Oracle admite como maximo 1000 elementos por IN).
         Map<Integer, TreeMap<String, CreditoEntity>> filas = new HashMap<>();
         Map<Integer, BigDecimal> gasto = new HashMap<>();
         Map<Integer, String> conductores = new HashMap<>();

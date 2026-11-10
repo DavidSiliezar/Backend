@@ -95,42 +95,56 @@ class CreditoMinimoServiceTest {
     }
 
     @Test
-    @DisplayName("Se detecta el nivel: por monto, por porcentaje, agotado, o sin aviso")
+    @DisplayName("Niveles por consumo: 50 % aviso, 80 % advertencia, 95 % crítico y 100 % agotado")
     void niveles() {
-        // $20 de umbral o 20 %
-        assertEquals("minimo", CreditoMinimoService.nivel(credito(1, "400.00", "385.00"), cfg), "$15 <= $20");
-        assertEquals("minimo", CreditoMinimoService.nivel(credito(1, "400.00", "330.00"), cfg), "17.5 % <= 20 %");
-        assertNull(CreditoMinimoService.nivel(credito(1, "400.00", "200.00"), cfg), "50 % disponible");
-        assertEquals("agotado", CreditoMinimoService.nivel(credito(1, "400.00", "400.00"), cfg));
-        assertEquals("agotado", CreditoMinimoService.nivel(credito(1, "400.00", "450.00"), cfg), "excedido");
-        assertNull(CreditoMinimoService.nivel(credito(1, "0.00", "0.00"), cfg), "sin crédito asignado no hay aviso");
-
-        cfg.setCreditoMinimoMonto(BigDecimal.ZERO); // solo porcentaje
-        assertEquals("minimo", CreditoMinimoService.nivel(credito(1, "100.00", "85.00"), cfg), "15 % <= 20 %");
-        assertNull(CreditoMinimoService.nivel(credito(1, "100.00", "70.00"), cfg), "30 % disponible");
-
-        cfg.setCreditoMinimoPorcentaje(0); // ningún criterio activo: solo avisa si se agota
-        assertNull(CreditoMinimoService.nivel(credito(1, "100.00", "99.00"), cfg));
-        assertEquals("agotado", CreditoMinimoService.nivel(credito(1, "100.00", "100.00"), cfg));
+        assertNull(CreditoMinimoService.nivel(credito(1, "400.00", "100.00")), "25 % consumido");
+        assertNull(CreditoMinimoService.nivel(credito(1, "400.00", "199.99")), "49.99 % consumido");
+        assertEquals("aviso", CreditoMinimoService.nivel(credito(1, "400.00", "200.00")), "50 %");
+        assertEquals("aviso", CreditoMinimoService.nivel(credito(1, "400.00", "300.00")), "75 %");
+        assertEquals("advertencia", CreditoMinimoService.nivel(credito(1, "400.00", "320.00")), "80 %");
+        assertEquals("advertencia", CreditoMinimoService.nivel(credito(1, "400.00", "379.00")), "94.75 %");
+        assertEquals("critico", CreditoMinimoService.nivel(credito(1, "400.00", "380.00")), "95 %");
+        assertEquals("agotado", CreditoMinimoService.nivel(credito(1, "400.00", "400.00")));
+        assertEquals("agotado", CreditoMinimoService.nivel(credito(1, "400.00", "450.00")), "excedido");
+        assertNull(CreditoMinimoService.nivel(credito(1, "0.00", "0.00")), "sin crédito asignado no hay aviso");
     }
 
     @Test
-    @DisplayName("Al llegar al mínimo avisa al conductor asignado y a administradores y técnicos, con su pantalla")
-    void avisaAConductorYGestion() {
+    @DisplayName("Al 95 % se envía el aviso CRÍTICO al conductor asignado y a administradores y técnicos")
+    void avisaCriticoAConductorYGestion() {
         asignado(5, conductor, "CONDUCTOR_ACTUAL");
         when(creditos.resumenPorVehiculo("Combustible", "2026-11")).thenReturn(List.of(credito(5, "400.00", "390.00")));
 
         assertEquals(3, servicio.revisar(PERIODO));
 
+        ArgumentCaptor<String> titulo = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> clave = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> url = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> mensaje = ArgumentCaptor.forClass(String.class);
-        verify(notificaciones, times(3)).notificar(any(), eq(CreditoMinimoService.TIPO_MINIMO), anyString(), mensaje.capture(), url.capture(), clave.capture());
-        assertTrue(clave.getAllValues().containsAll(List.of("CRED-5-2026-11-minimo-7", "CRED-5-2026-11-minimo-1", "CRED-5-2026-11-minimo-2")));
+        verify(notificaciones, times(3)).notificar(any(), eq(CreditoMinimoService.TIPO_CRITICO), titulo.capture(), mensaje.capture(), url.capture(), clave.capture());
+        assertTrue(clave.getAllValues().containsAll(List.of("CRED-C-5-2026-11-critico-7", "CRED-C-5-2026-11-critico-1", "CRED-C-5-2026-11-critico-2")));
         assertTrue(url.getAllValues().contains("/pages/conductor/combustible.html"));
         assertTrue(url.getAllValues().contains("/pages/creditos.html"));
+        assertTrue(titulo.getAllValues().get(0).contains("CRÍTICO"));
         assertTrue(mensaje.getAllValues().get(0).contains("P005"));
         assertTrue(mensaje.getAllValues().get(0).contains("$10.00 de $400.00"));
+    }
+
+    @Test
+    @DisplayName("Al 50 % y al 80 % se envían avisos distintos, también para el crédito de mantenimiento")
+    void avisoYAdvertencia() {
+        asignado(5, conductor, null);
+        when(creditos.resumenPorVehiculo("Combustible", "2026-11")).thenReturn(List.of(credito(5, "400.00", "200.00")));
+        when(creditos.resumenPorVehiculo("Mantenimiento", "2026-11")).thenReturn(List.of(credito(5, "100.00", "85.00")));
+
+        assertEquals(6, servicio.revisar(PERIODO));
+
+        verify(notificaciones, times(3)).notificar(any(), eq(CreditoMinimoService.TIPO_AVISO), contains("50 %"), anyString(), anyString(),
+                argThat(k -> k != null && k.startsWith("CRED-C-5-2026-11-aviso-")));
+        verify(notificaciones, times(3)).notificar(any(), eq(CreditoMinimoService.TIPO_ADVERTENCIA), contains("80 %"), anyString(), anyString(),
+                argThat(k -> k != null && k.startsWith("CRED-M-5-2026-11-advertencia-")));
+        verify(notificaciones).notificar(eq(conductor), eq(CreditoMinimoService.TIPO_ADVERTENCIA), anyString(), anyString(),
+                eq("/pages/conductor/mantenimiento.html"), anyString());
     }
 
     @Test
@@ -146,7 +160,7 @@ class CreditoMinimoServiceTest {
     }
 
     @Test
-    @DisplayName("Sin aviso si el crédito está por encima del mínimo, si la función está desactivada o el conductor es histórico")
+    @DisplayName("Sin aviso por debajo del 50 %, si la función está desactivada o el conductor es histórico")
     void sinAviso() {
         asignado(5, conductor, null);
         when(creditos.resumenPorVehiculo("Combustible", "2026-11")).thenReturn(List.of(credito(5, "400.00", "100.00")));
@@ -157,7 +171,6 @@ class CreditoMinimoServiceTest {
         assertEquals(0, servicio.revisar(PERIODO));
         verify(notificaciones, never()).notificar(any(), anyString(), anyString(), anyString(), any(), any());
 
-        // Un conductor histórico no recibe el aviso; sí la gestión
         cfg.setCreditoMinimoActivo(true);
         asignado(5, conductor, "HISTORIAL_VEHICULO");
         assertEquals(2, servicio.revisar(PERIODO));

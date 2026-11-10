@@ -72,7 +72,7 @@ class VehiculoValidationTest {
     }
 
     @Test
-    @DisplayName("Debe fallar si el tipo de combustible es nulo o inválido")
+    @DisplayName("En una actualización el tipo de combustible puede omitirse, pero no puede ser inválido")
     void testVehiculoTipoCombustibleInvalido() {
         VehiculoDTO dto = new VehiculoDTO();
         dto.setPlaca("P123-456");
@@ -83,7 +83,7 @@ class VehiculoValidationTest {
         dto.setFkTipo(1);
 
         Set<ConstraintViolation<VehiculoDTO>> violationsNulo = validator.validate(dto);
-        assertFalse(violationsNulo.isEmpty(), "Debe fallar cuando tipoCombustible es nulo");
+        assertTrue(violationsNulo.isEmpty(), "Al actualizar solo el kilometraje no se exige el tipo de combustible");
 
         dto.setTipoCombustible("Invalido");
         Set<ConstraintViolation<VehiculoDTO>> violationsInvalido = validator.validate(dto);

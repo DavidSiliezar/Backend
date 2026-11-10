@@ -276,10 +276,13 @@ class CreditoServiceTest {
     }
 
     @Test
-    void disponiblePuedeSerNegativoSiSeExcedeElCredito() {
+    void noSePermiteAsignarUnCreditoMenorALoGastado() {
         registrarMantenimiento(camion, new Date(), "800");
-        service.asignar("Mantenimiento", camion.getIdVehiculo(), actual, bd("500"), "admin@test.com");
-        assertEquals(0, bd("-300").compareTo(fila("Mantenimiento", actual, camion).getDisponible()));
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.asignar("Mantenimiento", camion.getIdVehiculo(), actual, bd("500"), "admin@test.com"));
+        assertTrue(ex.getMessage().startsWith("No es posible realizar dicha acción"));
+        service.asignar("Mantenimiento", camion.getIdVehiculo(), actual, bd("800"), "admin@test.com");
+        assertEquals(0, BigDecimal.ZERO.compareTo(fila("Mantenimiento", actual, camion).getDisponible()));
     }
 
     @Test
