@@ -25,7 +25,7 @@ public class TallerEntity {
     @Column(name = "NOMBRETALLER", nullable = false, length = 50)
     private String nombretaller;
 
-    @Column(name = "DIRECCION", nullable = false, length = 250)
+    @Column(name = "DIRECCION", length = 250)
     private String direccion;
 
     @Column(name = "RESPONSABLE", nullable = false, length = 100)

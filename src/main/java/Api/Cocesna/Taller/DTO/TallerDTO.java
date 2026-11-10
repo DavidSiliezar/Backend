@@ -14,8 +14,11 @@ public class TallerDTO {
     @Size(max = 250, message = "La dirección no puede superar 250 caracteres")
     private String direccion;
 
+    @NotBlank(message = "El responsable es obligatorio")
     @Size(max = 100, message = "El responsable no puede superar 100 caracteres")
     private String responsable;
 
+    @NotBlank(message = "El teléfono del responsable es obligatorio")
+    @Pattern(regexp = "^[0-9]{4}-[0-9]{4}$", message = "El teléfono debe tener el formato 0000-0000")
     private String telefonotaller;
 }

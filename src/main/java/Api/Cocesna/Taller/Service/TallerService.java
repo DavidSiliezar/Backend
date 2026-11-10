@@ -29,6 +29,7 @@ public class TallerService {
         if (jsonData == null) {
             throw new IllegalArgumentException("El dato no puede ser nulo");
         }
+        validarDuplicados(jsonData, null);
         TallerEntity entity = convertirAEntity(jsonData);
         TallerEntity entitySave = repo.save(entity);
         return convertirADTO(entitySave);
@@ -48,8 +49,8 @@ public class TallerService {
     public TallerEntity convertirAEntity(@Valid TallerDTO jsonData) {
         if (jsonData == null) throw new IllegalArgumentException("El dato proporcionado no puede ser nulo");
         TallerEntity objEntity = new TallerEntity();
-        objEntity.setNombretaller(jsonData.getNombretaller());
-        objEntity.setDireccion(jsonData.getDireccion());
+        objEntity.setNombretaller(limpiar(jsonData.getNombretaller()));
+        objEntity.setDireccion(limpiar(jsonData.getDireccion()));
         objEntity.setResponsable(jsonData.getResponsable());
         objEntity.setTelefonotaller(jsonData.getTelefonotaller());
         return objEntity;
@@ -92,8 +93,9 @@ public class TallerService {
         TallerEntity entidad = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Taller no encontrado para actualizar con ID: " + id));
 
-        entidad.setNombretaller(dto.getNombretaller());
-        entidad.setDireccion(dto.getDireccion());
+        validarDuplicados(dto, id);
+        entidad.setNombretaller(limpiar(dto.getNombretaller()));
+        entidad.setDireccion(limpiar(dto.getDireccion()));
         entidad.setResponsable(dto.getResponsable());
         entidad.setTelefonotaller(dto.getTelefonotaller());
         TallerEntity datosGuardados = repo.save(entidad);
@@ -120,6 +122,25 @@ public class TallerService {
 
         TallerEntity datosGuardados = repo.save(entidad);
         return convertirADTO(datosGuardados);
+    }
+    private void validarDuplicados(TallerDTO dto, Integer idActual) {
+        String nombre = limpiar(dto.getNombretaller());
+        String telefono = limpiar(dto.getTelefonotaller());
+        for (TallerEntity t : repo.findAll()) {
+            if (idActual != null && idActual.equals(t.getIdTaller())) continue;
+            if (nombre != null && nombre.equalsIgnoreCase(limpiar(t.getNombretaller()))) {
+                throw new IllegalArgumentException("Ya existe un taller con el nombre " + t.getNombretaller());
+            }
+            if (telefono != null && telefono.equals(limpiar(t.getTelefonotaller()))) {
+                throw new IllegalArgumentException("El teléfono " + telefono + " ya está registrado en el taller " + t.getNombretaller());
+            }
+        }
+    }
+
+    private static String limpiar(String texto) {
+        if (texto == null) return null;
+        String t = texto.trim().replaceAll("\s+", " ");
+        return t.isEmpty() ? null : t;
     }
 }
 
