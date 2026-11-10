@@ -51,9 +51,10 @@ public class CombustibleService {
         if (tipoVehiculo == null || tipoVehiculo.isBlank()) {
             return;
         }
-        boolean valido = "Diésel".equals(tipoVehiculo)
-                ? "Diésel".equals(tipoCarga)
-                : ("Gasolina Regular".equals(tipoCarga) || "Gasolina Súper".equals(tipoCarga));
+        boolean esDieselVehiculo = "Diésel".equalsIgnoreCase(tipoVehiculo.trim()) || "Diesel".equalsIgnoreCase(tipoVehiculo.trim());
+        boolean valido = esDieselVehiculo
+                ? ("Diésel".equalsIgnoreCase(tipoCarga.trim()) || "Diesel".equalsIgnoreCase(tipoCarga.trim()))
+                : ("Gasolina Regular".equalsIgnoreCase(tipoCarga.trim()) || "Gasolina Súper".equalsIgnoreCase(tipoCarga.trim()) || "Gasolina Super".equalsIgnoreCase(tipoCarga.trim()));
         if (!valido) {
             throw new IllegalArgumentException("El vehículo " + vehiculo.getPlaca() + " utiliza " + tipoVehiculo + " y no admite cargas de " + tipoCarga);
         }
@@ -342,4 +343,3 @@ public class CombustibleService {
         }
     }
 }
-

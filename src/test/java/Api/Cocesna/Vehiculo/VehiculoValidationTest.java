@@ -31,7 +31,7 @@ class VehiculoValidationTest {
         dto.setAnio(2023);
         dto.setKilometraje(15000.0);
         dto.setNumerovin("1HGCR2F83HA123456");
-
+        dto.setTipoCombustible("Gasolina");
         dto.setEstado("Operativo");
         dto.setFkTipo(1);
 
@@ -46,7 +46,7 @@ class VehiculoValidationTest {
         dto.setPlaca("P123-456");
         dto.setKilometraje(15000.0);
         dto.setNumerovin("1HGCR2F83HA123456");
-
+        dto.setTipoCombustible("Gasolina");
         dto.setEstado("EstadoInventado");
         dto.setFkTipo(1);
 
@@ -63,11 +63,31 @@ class VehiculoValidationTest {
         dto.setAnio(2023);
         dto.setKilometraje(15000.0);
         dto.setNumerovin("1HGCR2F83HA123456");
+        dto.setTipoCombustible("Diésel");
         dto.setEstado("En uso");
         dto.setFkTipo(1);
 
         Set<ConstraintViolation<VehiculoDTO>> violations = validator.validate(dto);
         assertTrue(violations.isEmpty(), "Debería ser válido con estado En uso");
+    }
+
+    @Test
+    @DisplayName("Debe fallar si el tipo de combustible es nulo o inválido")
+    void testVehiculoTipoCombustibleInvalido() {
+        VehiculoDTO dto = new VehiculoDTO();
+        dto.setPlaca("P123-456");
+        dto.setAnio(2023);
+        dto.setKilometraje(15000.0);
+        dto.setNumerovin("1HGCR2F83HA123456");
+        dto.setEstado("Operativo");
+        dto.setFkTipo(1);
+
+        Set<ConstraintViolation<VehiculoDTO>> violationsNulo = validator.validate(dto);
+        assertFalse(violationsNulo.isEmpty(), "Debe fallar cuando tipoCombustible es nulo");
+
+        dto.setTipoCombustible("Invalido");
+        Set<ConstraintViolation<VehiculoDTO>> violationsInvalido = validator.validate(dto);
+        assertFalse(violationsInvalido.isEmpty(), "Debe fallar cuando tipoCombustible no es Diésel ni Gasolina");
     }
 
     @Test
@@ -78,12 +98,12 @@ class VehiculoValidationTest {
         dto.setAnio(2023);
         dto.setKilometraje(15000.0);
         dto.setNumerovin("1HGCR2F83HA123456");
-
+        dto.setTipoCombustible("Gasolina");
         dto.setEstado("Operativo");
         dto.setFkTipo(1);
 
         Set<ConstraintViolation<VehiculoDTO>> violations = validator.validate(dto);
         assertFalse(violations.isEmpty(), "Debe fallar por placa inválida");
-        assertTrue(violations.stream().anyMatch(v -> v.getMessage().contains("placa")));
+        assertTrue(violations.stream().anyMatch(v -> v.getMessage().contains("formato válido salvadoreño")));
     }
 }
