@@ -15,7 +15,7 @@ public final class InterfacesWeb {
 
     public static final List<String> DELEGABLES = List.of(
             "inicio", "vehiculos", "gps", "mantenimiento", "combustible",
-            "accidentes", "fallas", "creditos", "gasolineras");
+            "accidentes", "fallas", "creditos", "gasolineras", "talleres", "solicitudes");
 
     public static final String CREDITOS_EDITAR = "creditos_editar";
 
