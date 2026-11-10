@@ -3,7 +3,6 @@ package Api.Cocesna.Notificacion.Service;
 import Api.Cocesna.Exception.ResourceNotFoundException;
 import Api.Cocesna.Notificacion.DTO.NotificacionDTO;
 import Api.Cocesna.Notificacion.DTO.PushSuscripcionDTO;
-import Api.Cocesna.Notificacion.DTO.SolicitudCreditoDTO;
 import Api.Cocesna.Notificacion.Entity.NotificacionEntity;
 import Api.Cocesna.Notificacion.Entity.PushSuscripcionEntity;
 import Api.Cocesna.Notificacion.Repository.NotificacionRepository;
@@ -80,29 +79,6 @@ public class NotificacionService {
             if (notificar(destino, tipo, titulo, mensaje, url, null).isPresent()) enviados++;
         }
         return enviados;
-    }
-
-    /** El conductor pide creditos de combustible: monto, galones o ambos; no depende de su saldo. */
-    @Transactional
-    public int solicitarCredito(SolicitudCreditoDTO dto, String correo) {
-        boolean tieneMonto = dto.getMonto() != null && dto.getMonto() > 0;
-        boolean tieneGalones = dto.getGalones() != null && dto.getGalones() > 0;
-        if (!tieneMonto && !tieneGalones) {
-            throw new IllegalArgumentException("Indica el monto o la cantidad de galones que necesitas");
-        }
-        UsuarioEntity conductor = usuario(correo);
-
-        StringBuilder pedido = new StringBuilder();
-        if (tieneGalones) pedido.append(String.format(Locale.US, "%.2f gal", dto.getGalones()));
-        if (tieneMonto) {
-            if (pedido.length() > 0) pedido.append(" / ");
-            pedido.append(String.format(Locale.US, "$%.2f", dto.getMonto()));
-        }
-        String mensaje = nombreCompleto(conductor) + " solicita créditos de combustible: " + pedido + ".";
-        if (dto.getMotivo() != null && !dto.getMotivo().isBlank()) {
-            mensaje += " Motivo: " + dto.getMotivo().trim();
-        }
-        return notificarGestion(TIPO_SOLICITUD_CREDITO, "Solicitud de créditos de combustible", mensaje);
     }
 
     public UsuarioEntity usuarioPorCorreo(String correo) {

@@ -6,6 +6,7 @@ import Api.Cocesna.Credito.Service.CreditoService;
 import Api.Cocesna.Exception.ResourceNotFoundException;
 import Api.Cocesna.Notificacion.DTO.SolicitudCreditoDTO;
 import Api.Cocesna.Notificacion.Service.NotificacionService;
+import Api.Cocesna.PrecioCombustible.Service.PrecioCombustibleService;
 import Api.Cocesna.SolicitudCredito.DTO.ResolverSolicitudDTO;
 import Api.Cocesna.SolicitudCredito.DTO.SolicitudCreditoVistaDTO;
 import Api.Cocesna.SolicitudCredito.Entity.SolicitudCreditoEntity;
@@ -33,7 +34,7 @@ import java.util.stream.Collectors;
 public class SolicitudCreditoService {
 
     public static final String URL_GESTION = "/pages/solicitudesCredito.html";
-    public static final String URL_CONDUCTOR = "/pages/conductor/combustible.html";
+    public static final String URL_CONDUCTOR = "/pages/conductor/solicitudes-credito.html";
     public static final String TIPO_SOLICITUD_RESUELTA = "SOLICITUD_CREDITO_RESUELTA";
 
     private static final Set<String> OBSERVACIONES_NO_VIGENTES = Set.of("HISTORIAL_VEHICULO", "TICKET_COMBUSTIBLE");
@@ -43,15 +44,17 @@ public class SolicitudCreditoService {
     private final AsignacionvehiculoRepository asignacionRepo;
     private final NotificacionService notificaciones;
     private final CreditoService creditoService;
+    private final PrecioCombustibleService precios;
 
     public SolicitudCreditoService(SolicitudCreditoRepository repo, UsuarioRepository usuarioRepo,
                                    AsignacionvehiculoRepository asignacionRepo, NotificacionService notificaciones,
-                                   CreditoService creditoService) {
+                                   CreditoService creditoService, PrecioCombustibleService precios) {
         this.repo = repo;
         this.usuarioRepo = usuarioRepo;
         this.asignacionRepo = asignacionRepo;
         this.notificaciones = notificaciones;
         this.creditoService = creditoService;
+        this.precios = precios;
     }
 
     // ------------------------------------------------------------------ conductor
@@ -59,18 +62,22 @@ public class SolicitudCreditoService {
     /** Guarda la solicitud y avisa a la gestion. @return cuantos usuarios recibieron el aviso. */
     @Transactional
     public int crear(SolicitudCreditoDTO dto, String correo) {
-        boolean tieneMonto = dto.getMonto() != null && dto.getMonto() > 0;
-        boolean tieneGalones = dto.getGalones() != null && dto.getGalones() > 0;
-        if (!tieneMonto && !tieneGalones) {
-            throw new IllegalArgumentException("Indica el monto o la cantidad de galones que necesitas");
+        if (dto.getGalones() == null || dto.getGalones() <= 0) {
+            throw new IllegalArgumentException("Indica la cantidad de galones que necesitas");
         }
         UsuarioEntity conductor = usuario(correo);
+        VehiculoEntity vehiculo = vehiculoAsignado(conductor);
+        if (vehiculo == null) {
+            throw new IllegalArgumentException("No tienes un vehículo asignado; no es posible solicitar créditos de combustible");
+        }
+        BigDecimal galones = BigDecimal.valueOf(dto.getGalones()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal precio = precios.precioParaVehiculo(vehiculo.getTipocombustible());
 
         SolicitudCreditoEntity s = new SolicitudCreditoEntity();
         s.setConductor(conductor);
-        s.setVehiculo(vehiculoAsignado(conductor));
-        if (tieneMonto) s.setMonto(BigDecimal.valueOf(dto.getMonto()).setScale(2, RoundingMode.HALF_UP));
-        if (tieneGalones) s.setGalones(BigDecimal.valueOf(dto.getGalones()).setScale(2, RoundingMode.HALF_UP));
+        s.setVehiculo(vehiculo);
+        s.setGalones(galones);
+        s.setMonto(galones.multiply(precio).setScale(2, RoundingMode.HALF_UP));
         String motivo = dto.getMotivo() == null ? null : dto.getMotivo().trim();
         s.setMotivo(motivo == null || motivo.isEmpty() ? null : motivo);
         s.setEstado(SolicitudCreditoEntity.PENDIENTE);

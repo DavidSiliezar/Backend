@@ -5,7 +5,6 @@ import Api.Cocesna.Combustible.Repository.CombustibleRepository;
 import Api.Cocesna.Combustible.Service.CombustibleService;
 import Api.Cocesna.Config.CloudinaryService;
 import Api.Cocesna.Notificacion.DTO.EdicionGalonajeDTO;
-import Api.Cocesna.Notificacion.DTO.SolicitudCreditoDTO;
 import Api.Cocesna.Notificacion.Entity.NotificacionEntity;
 import Api.Cocesna.Notificacion.Repository.NotificacionRepository;
 import Api.Cocesna.Notificacion.Service.NotificacionService;
@@ -123,30 +122,5 @@ class EdicionGalonajeYSolicitudTest {
         assertThrows(IllegalArgumentException.class, () -> combustibleService.editarGalonajeConductor(12, edicion(11, null), "ana@cocesna.org"));
         verify(notificacionRepo, never()).save(any());
         assertEquals(10.0, carga.getGalonestotales());
-    }
-
-    @Test
-    @DisplayName("La solicitud de créditos no exige galonaje previo y avisa a los dos roles de gestión")
-    void solicitudDeCreditoAvisaAGestion() {
-        SolicitudCreditoDTO dto = new SolicitudCreditoDTO();
-        dto.setGalones(15.0);
-        dto.setMonto(75.0);
-        dto.setMotivo("Viaje a sede regional");
-
-        assertEquals(2, notificacionService.solicitarCredito(dto, "ana@cocesna.org"));
-
-        ArgumentCaptor<NotificacionEntity> captor = ArgumentCaptor.forClass(NotificacionEntity.class);
-        verify(notificacionRepo, times(2)).save(captor.capture());
-        NotificacionEntity aviso = captor.getValue();
-        assertEquals(NotificacionService.TIPO_SOLICITUD_CREDITO, aviso.getTipo());
-        assertTrue(aviso.getMensaje().contains("15.00 gal / $75.00"), aviso.getMensaje());
-        assertTrue(aviso.getMensaje().contains("Viaje a sede regional"), aviso.getMensaje());
-    }
-
-    @Test
-    @DisplayName("La solicitud de créditos necesita monto o galones")
-    void solicitudVaciaSeRechaza() {
-        assertThrows(IllegalArgumentException.class, () -> notificacionService.solicitarCredito(new SolicitudCreditoDTO(), "ana@cocesna.org"));
-        verify(notificacionRepo, never()).save(any());
     }
 }

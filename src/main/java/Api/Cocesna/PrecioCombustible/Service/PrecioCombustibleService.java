@@ -60,6 +60,19 @@ public class PrecioCombustibleService {
         return aDTO(tipo, repo.save(fila));
     }
 
+    public BigDecimal precioParaVehiculo(String tipoCombustibleVehiculo) {
+        String t = tipoCombustibleVehiculo == null ? "" : tipoCombustibleVehiculo.trim().toLowerCase().replace("é", "e");
+        List<String> candidatos = t.contains("diesel")
+                ? List.of("Diésel")
+                : List.of("Gasolina Regular", "Gasolina Súper");
+        for (String tipo : candidatos) {
+            BigDecimal precio = repo.findById(tipo).map(PrecioCombustibleEntity::getPrecio).orElse(null);
+            if (precio != null && precio.signum() > 0) return precio;
+        }
+        throw new IllegalArgumentException("El precio del galón de " + candidatos.get(0)
+                + " aún no está configurado en el sistema web. Solicítalo al administrador.");
+    }
+
     /** Acepta variantes sin tilde ("Diesel", "Super", "regular"). */
     public static String normalizarTipo(String tipo) {
         String t = tipo == null ? "" : tipo.trim().toLowerCase().replace("é", "e").replace("ú", "u");
