@@ -1,6 +1,5 @@
 package Api.Cocesna.Gps;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,11 +18,9 @@ import java.util.Map;
 public class GpsController {
 
     private final GpsClient cliente;
-    private final String claveGoogleMaps;
 
-    public GpsController(GpsClient cliente, @Value("${google.maps-key:}") String claveGoogleMaps) {
+    public GpsController(GpsClient cliente) {
         this.cliente = cliente;
-        this.claveGoogleMaps = claveGoogleMaps == null ? "" : claveGoogleMaps.trim();
     }
 
     @GetMapping("/estado")
@@ -31,7 +28,6 @@ public class GpsController {
         Map<String, Object> cuerpo = new LinkedHashMap<>();
         cuerpo.put("configurado", cliente.configurado());
         cuerpo.put("url", cliente.configurado() ? cliente.urlPortal() : "");
-        cuerpo.put("googleMapsKey", claveGoogleMaps);
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)).cachePrivate()).body(cuerpo);
     }
 

@@ -21,6 +21,8 @@ public class RegistromantenimientoController {
 
     private final RegistromantenimientoService service;
 
+    private final Api.Cocesna.Registromantenimiento.Service.MantenimientoCompletarService completarService;
+
     private final org.springframework.messaging.simp.SimpMessagingTemplate messagingTemplate;
 
     private Api.Cocesna.Notificacion.Service.MantenimientoRecordatorioService recordatorios;
@@ -41,8 +43,9 @@ public class RegistromantenimientoController {
         }
     }
 
-    public RegistromantenimientoController(RegistromantenimientoService service, org.springframework.messaging.simp.SimpMessagingTemplate messagingTemplate) {
+    public RegistromantenimientoController(RegistromantenimientoService service, Api.Cocesna.Registromantenimiento.Service.MantenimientoCompletarService completarService, org.springframework.messaging.simp.SimpMessagingTemplate messagingTemplate) {
         this.service = service;
+        this.completarService = completarService;
         this.messagingTemplate = messagingTemplate;
     }
 
@@ -123,5 +126,22 @@ public class RegistromantenimientoController {
         notifyClients();
         avisarProgramacion(id);
         return ResponseEntity.ok(new ApiResponse<>(true, "Actualización parcial completada", objdto));
+    }
+
+    @PreAuthorize("hasAnyRole('Administrador', 'Técnico de Mantenimiento')")
+    @PatchMapping("/{id}/completar")
+    public ResponseEntity<ApiResponse<RegistromantenimientoDTO>> completar(@PathVariable Integer id, @RequestBody Map<String, Object> cuerpo, org.springframework.security.core.Authentication authentication) {
+        Object bruto = cuerpo == null ? null : cuerpo.get("costo");
+        Double costo = null;
+        if (bruto != null) {
+            try {
+                costo = Double.valueOf(bruto.toString().trim());
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("El costo debe ser un número.");
+            }
+        }
+        RegistromantenimientoDTO objdto = completarService.completar(id, costo, authentication.getName());
+        notifyClients();
+        return ResponseEntity.ok(new ApiResponse<>(true, "Mantenimiento completado", objdto));
     }
 }

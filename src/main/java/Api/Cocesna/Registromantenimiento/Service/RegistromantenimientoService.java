@@ -341,6 +341,11 @@ public class RegistromantenimientoService {
             }
         }
 
+        if (campos.containsKey("fkEstadoMantenimiento") && entidad.getFechasalida() != null && entidad.getFechaentrada() != null
+                && entidad.getFechasalida().before(entidad.getFechaentrada())) {
+            entidad.setFechaentrada(entidad.getFechasalida());
+        }
+
         RegistromantenimientoEntity datosGuardados = repo.save(entidad);
         return convertirADTO(datosGuardados);
     }
