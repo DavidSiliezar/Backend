@@ -20,7 +20,7 @@ public class JwtService {
     @Value("${JWT_SECRET}")
     private String secretKey;
 
-    public static final long SESION_MINUTOS = 45L;
+    public static final long SESION_MINUTOS = 24L * 60L;
     public static final long SESION_MILISEGUNDOS = SESION_MINUTOS * 60L * 1000L;
     public static final long SESION_SEGUNDOS = SESION_MINUTOS * 60L;
 

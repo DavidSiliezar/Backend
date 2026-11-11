@@ -43,6 +43,18 @@ public class AuthController {
         this.usuarioRepository = usuarioRepository;
     }
 
+    private static boolean esOrigenDePruebasLocales(HttpServletRequest request) {
+        if (request == null) return false;
+        String origen = request.getHeader("Origin");
+        if (origen == null || origen.isBlank()) return false;
+        try {
+            String host = java.net.URI.create(origen.trim()).getHost();
+            return "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host) || "[::1]".equals(host);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     private ResponseCookie construirCookieSesion(HttpServletRequest request, String valor, long maxAgeSegundos) {
         boolean esHttps = request == null || request.isSecure() || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto"));
         return ResponseCookie.from("authToken", valor != null ? valor : "")
@@ -69,7 +81,7 @@ public class AuthController {
             }
 
             String token = authService.generateTokenForUser(responseDTO);
-            responseDTO.setToken(null);
+            responseDTO.setToken(esOrigenDePruebasLocales(request) ? token : null);
 
             ResponseCookie cookie = construirCookieSesion(request, token, Api.Cocesna.Security.JwtService.SESION_SEGUNDOS);
             response.addHeader("Set-Cookie", cookie.toString());
@@ -86,33 +98,6 @@ public class AuthController {
         ResponseCookie cookie = construirCookieSesion(request, "", 0);
         response.addHeader("Set-Cookie", cookie.toString());
         return ResponseEntity.ok(new ApiResponse<>(true, "Sesion cerrada correctamente", null));
-    }
-
-    @PostMapping("/renovar")
-    public ResponseEntity<ApiResponse<Void>> renovar(HttpServletRequest request, HttpServletResponse response) {
-        jakarta.servlet.http.Cookie cookie = WebUtils.getCookie(request, "authToken");
-        String token = cookie != null ? cookie.getValue() : null;
-        if (token == null) {
-            String authHeader = request.getHeader("Authorization");
-            if (authHeader != null && authHeader.startsWith("Bearer ")) {
-                token = authHeader.substring(7);
-            }
-        }
-        if (token == null || !jwtService.validateToken(token)) {
-            response.addHeader("Set-Cookie", construirCookieSesion(request, "", 0).toString());
-            return ResponseEntity.status(401).body(new ApiResponse<>(false, "Sesion no valida", null));
-        }
-        io.jsonwebtoken.Claims datos = jwtService.extractAll(token);
-        Optional<UsuarioEntity> usuario = usuarioRepository.findByCorreo(datos.getSubject());
-        if (usuario.isEmpty() || (usuario.get().getActivo() != null && usuario.get().getActivo() == 0)) {
-            response.addHeader("Set-Cookie", construirCookieSesion(request, "", 0).toString());
-            return ResponseEntity.status(401).body(new ApiResponse<>(false, "Sesion no valida", null));
-        }
-        Integer idUsuario = datos.get("id", Integer.class);
-        String nuevo = jwtService.generateToken(datos.getSubject(), datos.get("rol", String.class), datos.get("nombreCompleto", String.class), idUsuario);
-        response.addHeader("Set-Cookie", construirCookieSesion(request, nuevo, Api.Cocesna.Security.JwtService.SESION_SEGUNDOS).toString());
-        response.addHeader("Access-Control-Expose-Headers", "Set-Cookie");
-        return ResponseEntity.ok(new ApiResponse<>(true, "Sesion renovada", null));
     }
 
     @GetMapping("/me")
