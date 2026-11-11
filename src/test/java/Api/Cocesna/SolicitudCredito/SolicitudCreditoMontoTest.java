@@ -36,6 +36,7 @@ class SolicitudCreditoMontoTest {
     private NotificacionService notificaciones;
     private SolicitudCreditoService service;
     private VehiculoEntity vehiculo;
+    private CreditoService creditoService;
 
     @BeforeEach
     void setUp() {
@@ -62,8 +63,17 @@ class SolicitudCreditoMontoTest {
         when(repo.save(any(SolicitudCreditoEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         when(notificaciones.notificarGestion(anyString(), anyString(), anyString(), anyString())).thenReturn(2);
 
+        creditoService = mock(CreditoService.class);
+        disponible("0.00");
         service = new SolicitudCreditoService(repo, usuarioRepo, asignacionRepo, notificaciones,
-                mock(CreditoService.class), new PrecioCombustibleService(precioRepo, usuarioRepo));
+                creditoService, new PrecioCombustibleService(precioRepo, usuarioRepo));
+    }
+
+    private void disponible(String valor) {
+        Api.Cocesna.Credito.DTO.CreditoVehiculoDTO fila = new Api.Cocesna.Credito.DTO.CreditoVehiculoDTO();
+        fila.setMonto(new BigDecimal("100.00"));
+        fila.setDisponible(new BigDecimal(valor));
+        when(creditoService.creditoDelVehiculo(anyString(), any(), any())).thenReturn(fila);
     }
 
     private static PrecioCombustibleEntity precio(String tipo, String valor) {
@@ -119,5 +129,55 @@ class SolicitudCreditoMontoTest {
     void sinGalonesSeRechaza() {
         assertThrows(IllegalArgumentException.class, () -> service.crear(new SolicitudCreditoDTO(), "ana@cocesna.org"));
         verify(repo, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("No permite solicitar si el crédito disponible ya cubre el monto pedido")
+    void rechazaSiYaTieneCreditoSuficiente() {
+        when(precioRepo.findById("Diésel")).thenReturn(Optional.of(precio("Diésel", "4.000")));
+        disponible("60.00");
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.crear(galones(10), "ana@cocesna.org"));
+
+        assertTrue(ex.getMessage().contains("crédito de combustible suficiente"));
+        verify(repo, never()).save(any());
+        verify(notificaciones, never()).notificarGestion(anyString(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("Permite solicitar cuando el monto pedido supera lo que queda de crédito")
+    void permiteSiPideMasDeLoDisponible() {
+        when(precioRepo.findById("Diésel")).thenReturn(Optional.of(precio("Diésel", "4.000")));
+        disponible("30.00");
+
+        service.crear(galones(10), "ana@cocesna.org");
+
+        verify(repo).save(any(SolicitudCreditoEntity.class));
+    }
+
+    @Test
+    @DisplayName("Permite solicitar cuando el crédito está agotado")
+    void permiteSiElCreditoEstaAgotado() {
+        when(precioRepo.findById("Diésel")).thenReturn(Optional.of(precio("Diésel", "4.000")));
+        disponible("0.00");
+
+        service.crear(galones(1), "ana@cocesna.org");
+
+        verify(repo).save(any(SolicitudCreditoEntity.class));
+    }
+
+    @Test
+    @DisplayName("Se puede eliminar una solicitud en cualquier estado y falla si no existe")
+    void eliminaSolicitudes() {
+        for (String estado : List.of("Pendiente", "Aprobada", "Rechazada")) {
+            SolicitudCreditoEntity s = new SolicitudCreditoEntity();
+            s.setEstado(estado);
+            when(repo.findById(5)).thenReturn(Optional.of(s));
+            service.eliminar(5);
+            verify(repo).delete(s);
+            reset(repo);
+        }
+        when(repo.findById(99)).thenReturn(Optional.empty());
+        assertThrows(Api.Cocesna.Exception.ResourceNotFoundException.class, () -> service.eliminar(99));
     }
 }

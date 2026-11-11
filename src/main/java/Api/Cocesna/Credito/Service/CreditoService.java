@@ -164,6 +164,13 @@ public class CreditoService {
         return filas;
     }
 
+    public CreditoVehiculoDTO creditoDelVehiculo(String tipoRaw, Integer idVehiculo, YearMonth periodo) {
+        String tipo = normalizarTipo(tipoRaw);
+        VehiculoEntity vehiculo = vehiculoRepo.findById(idVehiculo)
+                .orElseThrow(() -> new ResourceNotFoundException("Vehículo no encontrado con ID: " + idVehiculo));
+        return construirFilas(tipo, periodo, List.of(vehiculo)).get(0);
+    }
+
     public CreditoVehiculoDTO creditoMantenimientoDelVehiculo(Integer idVehiculo, YearMonth periodo) {
         VehiculoEntity vehiculo = vehiculoRepo.findById(idVehiculo)
                 .orElseThrow(() -> new ResourceNotFoundException("Vehículo no encontrado con ID: " + idVehiculo));

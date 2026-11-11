@@ -83,4 +83,12 @@ public class SolicitudCreditoController {
         avisar("/topic/solicitudes-credito");
         return ResponseEntity.ok(new ApiResponse<>(true, "Solicitud rechazada", dto));
     }
+
+    @PreAuthorize("hasRole('Administrador') or @permisosCreditos.puedeEditar(authentication)")
+    @DeleteMapping("/{id}")
+    public ResponseEntity<ApiResponse<Void>> eliminar(@PathVariable Integer id) {
+        service.eliminar(id);
+        avisar("/topic/solicitudes-credito");
+        return ResponseEntity.ok(new ApiResponse<>(true, "Solicitud eliminada", null));
+    }
 }

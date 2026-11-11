@@ -78,6 +78,14 @@ public class SolicitudCreditoService {
         s.setVehiculo(vehiculo);
         s.setGalones(galones);
         s.setMonto(galones.multiply(precio).setScale(2, RoundingMode.HALF_UP));
+        Api.Cocesna.Credito.DTO.CreditoVehiculoDTO credito = creditoService.creditoDelVehiculo(
+                CreditoService.COMBUSTIBLE, vehiculo.getIdVehiculo(), java.time.YearMonth.now());
+        BigDecimal disponible = credito.getDisponible();
+        if (disponible.signum() > 0 && s.getMonto().compareTo(disponible) <= 0) {
+            throw new IllegalArgumentException(String.format(java.util.Locale.US,
+                    "Ya tienes crédito de combustible suficiente: te quedan $%,.2f y esta solicitud es de $%,.2f. Usa tu crédito disponible o solicita una cantidad mayor a lo que te queda.",
+                    disponible, s.getMonto()));
+        }
         String motivo = dto.getMotivo() == null ? null : dto.getMotivo().trim();
         s.setMotivo(motivo == null || motivo.isEmpty() ? null : motivo);
         s.setEstado(SolicitudCreditoEntity.PENDIENTE);
@@ -89,6 +97,13 @@ public class SolicitudCreditoService {
         if (s.getMotivo() != null) mensaje += " Motivo: " + s.getMotivo();
         return notificaciones.notificarGestion(NotificacionService.TIPO_SOLICITUD_CREDITO,
                 "Solicitud de créditos de combustible", mensaje, URL_GESTION);
+    }
+
+    @Transactional
+    public void eliminar(Integer id) {
+        SolicitudCreditoEntity s = repo.findById(id)
+                .orElseThrow(() -> new Api.Cocesna.Exception.ResourceNotFoundException("Solicitud no encontrada con ID: " + id));
+        repo.delete(s);
     }
 
     public List<SolicitudCreditoVistaDTO> misSolicitudes(String correo) {
