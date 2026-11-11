@@ -229,6 +229,7 @@ public class RegistromantenimientoService {
         }
 
         if (dto.getFkEstadoMantenimiento() != null) {
+            validarTransicionDesdeRechazado(entidad, dto.getFkEstadoMantenimiento(), false);
             entidad.setEstadoMantenimiento(estadoRepo.getReferenceById(dto.getFkEstadoMantenimiento()));
         }
         if (dto.getFkPrioridad() != null) {
@@ -281,7 +282,9 @@ public class RegistromantenimientoService {
             entidad.setObservaciones((String) campos.get("observaciones"));
         }
         if (campos.containsKey("fkEstadoMantenimiento") && campos.get("fkEstadoMantenimiento") != null) {
-            entidad.setEstadoMantenimiento(estadoRepo.getReferenceById(Integer.valueOf(campos.get("fkEstadoMantenimiento").toString())));
+            Integer nuevoEstado = Integer.valueOf(campos.get("fkEstadoMantenimiento").toString());
+            validarTransicionDesdeRechazado(entidad, nuevoEstado, true);
+            entidad.setEstadoMantenimiento(estadoRepo.getReferenceById(nuevoEstado));
         }
         if (campos.containsKey("fkPrioridad") && campos.get("fkPrioridad") != null) {
             entidad.setPrioridad(prioridadRepo.getReferenceById(Integer.valueOf(campos.get("fkPrioridad").toString())));
@@ -391,6 +394,22 @@ public class RegistromantenimientoService {
         if (fechaInicio != null) res.put("fechaInicio", fechaInicio);
         if (fechaFin != null) res.put("fechaFin", fechaFin);
         return res;
+    }
+
+    private static final int ESTADO_COMPLETADO = 3;
+    private static final int ESTADO_RECHAZADO = 4;
+
+    private static void validarTransicionDesdeRechazado(RegistromantenimientoEntity entidad, Integer nuevoEstado, boolean cambioDeEstado) {
+        Integer actual = entidad.getEstadoMantenimiento() == null ? null : entidad.getEstadoMantenimiento().getIdEstadomantenimiento();
+        if (actual == null || actual != ESTADO_RECHAZADO || nuevoEstado == null) {
+            return;
+        }
+        if (nuevoEstado == ESTADO_COMPLETADO) {
+            throw new IllegalArgumentException("Un mantenimiento rechazado no se puede aprobar ni completar.");
+        }
+        if (nuevoEstado == ESTADO_RECHAZADO && cambioDeEstado) {
+            throw new IllegalArgumentException("Este mantenimiento ya está rechazado y no se puede rechazar de nuevo.");
+        }
     }
 
     private static void validarCambioDeFecha(Date actual, Date nueva) {
