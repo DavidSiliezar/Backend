@@ -158,6 +158,18 @@ public class VehiculoService {
         return objEntity;
     }
 
+    private static void validarVencimientoPoliza(java.util.Date actual, java.util.Date nueva) {
+        if (nueva == null) return;
+        java.time.ZoneId zona = java.time.ZoneId.systemDefault();
+        java.time.LocalDate elegida = new java.util.Date(nueva.getTime()).toInstant().atZone(zona).toLocalDate();
+        if (actual != null && elegida.equals(new java.util.Date(actual.getTime()).toInstant().atZone(zona).toLocalDate())) {
+            return;
+        }
+        if (elegida.isBefore(java.time.LocalDate.now(zona))) {
+            throw new IllegalArgumentException("La fecha de vencimiento de la póliza no puede ser anterior a hoy.");
+        }
+    }
+
     private static void aplicarPoliza(VehiculoEntity entidad, VehiculoDTO dto) {
         if (dto.getPoliza() == null && dto.getAseguradora() == null) return;
         String poliza = dto.getPoliza() == null ? "" : dto.getPoliza().trim();
@@ -167,6 +179,9 @@ public class VehiculoService {
         }
         if (!poliza.isEmpty() && dto.getVencimientoPoliza() == null) {
             throw new IllegalArgumentException("Indique la fecha de vencimiento de la póliza");
+        }
+        if (!poliza.isEmpty()) {
+            validarVencimientoPoliza(entidad.getVencimientoPoliza(), dto.getVencimientoPoliza());
         }
         entidad.setPoliza(poliza.isEmpty() ? null : poliza.toUpperCase());
         entidad.setAseguradora(aseguradora.isEmpty() ? null : aseguradora);
