@@ -29,6 +29,9 @@ public class GpsClient {
     private final ReentrantLock lockToken = new ReentrantLock();
     private final ReentrantLock lockDatos = new ReentrantLock();
 
+    private static final int MAX_DIRECCIONES = 500;
+    private final java.util.concurrent.ConcurrentHashMap<String, String> direcciones = new java.util.concurrent.ConcurrentHashMap<>();
+
     private volatile String token;
     private volatile long tokenExpira;
     private volatile JsonNode dispositivos;
@@ -78,6 +81,59 @@ public class GpsClient {
             throw e;
         } finally {
             lockDatos.unlock();
+        }
+    }
+
+    public String direccion(double lat, double lng) {
+        if (!configurado()) {
+            throw new GpsException("La integración GPS no está configurada en el servidor");
+        }
+        String clave = String.format(java.util.Locale.ROOT, "%.4f,%.4f", lat, lng);
+        String guardada = direcciones.get(clave);
+        if (guardada != null) {
+            return guardada;
+        }
+        String encontrada = consultarDireccion(lat, lng, false);
+        if (encontrada != null && !encontrada.isBlank()) {
+            if (direcciones.size() >= MAX_DIRECCIONES) {
+                direcciones.clear();
+            }
+            direcciones.put(clave, encontrada);
+        }
+        return encontrada == null ? "" : encontrada;
+    }
+
+    private String consultarDireccion(double lat, double lng, boolean reintento) {
+        String hash = tokenVigente();
+        String url = baseUrl + "/api/geo_address?lat=" + lat + "&lon=" + lng + "&user_api_hash=" + URLEncoder.encode(hash, StandardCharsets.UTF_8);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofSeconds(10))
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        HttpResponse<String> response = enviar(request);
+        if ((response.statusCode() == 401 || response.statusCode() == 403) && !reintento) {
+            invalidarToken();
+            return consultarDireccion(lat, lng, true);
+        }
+        if (response.statusCode() >= 400) {
+            return "";
+        }
+        String cuerpo = response.body() == null ? "" : response.body().trim();
+        try {
+            JsonNode json = mapper.readTree(cuerpo);
+            if (json.isString()) {
+                return json.asString();
+            }
+            for (String campo : new String[] {"data", "address", "direccion"}) {
+                JsonNode valor = json.get(campo);
+                if (valor != null && valor.isString()) {
+                    return valor.asString();
+                }
+            }
+            return "";
+        } catch (Exception e) {
+            return cuerpo.startsWith("<") ? "" : cuerpo;
         }
     }
 
