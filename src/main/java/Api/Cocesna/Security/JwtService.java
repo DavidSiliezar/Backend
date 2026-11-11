@@ -31,7 +31,7 @@ public class JwtService {
         return Keys.hmacShaKeyFor(keyBytes);
     }
 
-    public String generateToken(String username, String role, String fullName, Integer id) {
+    public String generateToken(String username, String role, String fullName, Integer id, String sessionId) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("rol", role);
         claims.put("nombreCompleto", fullName);
@@ -40,6 +40,7 @@ public class JwtService {
         return Jwts.builder()
                 .setClaims(claims)
                 .setSubject(username)
+                .setId(sessionId)
                 .setIssuedAt(new Date(System.currentTimeMillis()))
                 .setExpiration(new Date(System.currentTimeMillis() + EXPIRATION_TIME))
                 .signWith(getSigningKey(), SignatureAlgorithm.HS256)
@@ -64,6 +65,16 @@ public class JwtService {
     
     public String extractRole(String token) {
         return extractClaim(token, claims -> claims.get("rol", String.class));
+    }
+
+    public String extractSessionId(String token) {
+        try {
+            return extractClaim(token, Claims::getId);
+        } catch (io.jsonwebtoken.ExpiredJwtException e) {
+            return e.getClaims().getId();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public Claims extractAll(String token) {

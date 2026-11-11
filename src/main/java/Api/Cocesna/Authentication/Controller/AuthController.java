@@ -34,13 +34,27 @@ public class AuthController {
     private final PasswordResetService passwordResetService;
     private final FirstUserService firstUserService;
     private final UsuarioRepository usuarioRepository;
+    private final Api.Cocesna.Sesion.Service.SesionService sesionService;
 
-    public AuthController(AuthService authService, JwtService jwtService, PasswordResetService passwordResetService, FirstUserService firstUserService, UsuarioRepository usuarioRepository) {
+    public AuthController(AuthService authService, JwtService jwtService, PasswordResetService passwordResetService, FirstUserService firstUserService, UsuarioRepository usuarioRepository, Api.Cocesna.Sesion.Service.SesionService sesionService) {
         this.authService = authService;
         this.jwtService = jwtService;
         this.passwordResetService = passwordResetService;
         this.firstUserService = firstUserService;
         this.usuarioRepository = usuarioRepository;
+        this.sesionService = sesionService;
+    }
+
+    private static String extraerToken(HttpServletRequest request) {
+        jakarta.servlet.http.Cookie cookie = WebUtils.getCookie(request, "authToken");
+        if (cookie != null && cookie.getValue() != null && !cookie.getValue().isBlank()) {
+            return cookie.getValue();
+        }
+        String authHeader = request.getHeader("Authorization");
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            return authHeader.substring(7);
+        }
+        return null;
     }
 
     private static boolean esOrigenDePruebasLocales(HttpServletRequest request) {
@@ -80,7 +94,8 @@ public class AuthController {
                 return ResponseEntity.status(403).body(new ApiResponse<>(false, "Acceso no permitido: los conductores únicamente tienen acceso a través de la aplicación móvil.", null));
             }
 
-            String token = authService.generateTokenForUser(responseDTO);
+            String sesionId = sesionService.crear(responseDTO.getIdUsuario(), esClienteWeb ? "web" : "movil", ip, userAgent);
+            String token = authService.generateTokenForUser(responseDTO, sesionId);
             responseDTO.setToken(esOrigenDePruebasLocales(request) ? token : null);
 
             ResponseCookie cookie = construirCookieSesion(request, token, Api.Cocesna.Security.JwtService.SESION_SEGUNDOS);
@@ -95,9 +110,22 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout(HttpServletRequest request, HttpServletResponse response) {
+        String tokenActual = extraerToken(request);
+        if (tokenActual != null) {
+            sesionService.cerrar(jwtService.extractSessionId(tokenActual), Api.Cocesna.Sesion.Service.SesionService.MOTIVO_CIERRE_MANUAL);
+        }
         ResponseCookie cookie = construirCookieSesion(request, "", 0);
         response.addHeader("Set-Cookie", cookie.toString());
         return ResponseEntity.ok(new ApiResponse<>(true, "Sesion cerrada correctamente", null));
+    }
+
+    @PostMapping("/actividad")
+    public ResponseEntity<ApiResponse<Void>> actividad(HttpServletRequest request) {
+        String token = extraerToken(request);
+        if (token != null) {
+            sesionService.registrarActividad(jwtService.extractSessionId(token));
+        }
+        return ResponseEntity.ok(new ApiResponse<>(true, "Actividad registrada", null));
     }
 
     @GetMapping("/me")
@@ -118,6 +146,12 @@ public class AuthController {
             ResponseCookie emptyCookie = construirCookieSesion(request, "", 0);
             response.addHeader("Set-Cookie", emptyCookie.toString());
             return ResponseEntity.status(401).body(new ApiResponse<>(false, "Token invalido o no proporcionado", null));
+        }
+
+        if (!sesionService.estaVigente(jwtService.extractSessionId(token))) {
+            ResponseCookie emptyCookie = construirCookieSesion(request, "", 0);
+            response.addHeader("Set-Cookie", emptyCookie.toString());
+            return ResponseEntity.status(401).body(new ApiResponse<>(false, "Sesion cerrada o inactiva", null));
         }
 
         String username = jwtService.extractUsername(token);
@@ -212,7 +246,8 @@ public class AuthController {
         responseDTO.setNombreRol(usuario.getRol() != null ? usuario.getRol().getNombrerol() : "Administrador");
         responseDTO.setIdRol(usuario.getRol() != null ? usuario.getRol().getIdRol() : 1);
 
-        String token = authService.generateTokenForUser(responseDTO);
+        String sesionIdPrimerUsuario = sesionService.crear(responseDTO.getIdUsuario(), "web", extraerIpCliente(request), extraerNavegador(request));
+        String token = authService.generateTokenForUser(responseDTO, sesionIdPrimerUsuario);
         responseDTO.setToken(null);
 
         ResponseCookie cookie = construirCookieSesion(request, token, Api.Cocesna.Security.JwtService.SESION_SEGUNDOS);

@@ -91,8 +91,8 @@ public class AuthService {
         return response;
     }
 
-    public String generateTokenForUser(AuthResponseDTO response) {
+    public String generateTokenForUser(AuthResponseDTO response, String sessionId) {
         String roleStr = response.getNombreRol() != null ? response.getNombreRol() : "CONDUCTOR";
-        return jwtService.generateToken(response.getCorreo(), roleStr, response.getNombre() + " " + response.getApellido(), response.getIdUsuario());
+        return jwtService.generateToken(response.getCorreo(), roleStr, response.getNombre() + " " + response.getApellido(), response.getIdUsuario(), sessionId);
     }
 }

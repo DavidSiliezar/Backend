@@ -22,11 +22,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UsuarioRepository usuarioRepository;
+    private final Api.Cocesna.Sesion.Service.SesionService sesionService;
     private static final String AUTH_COOKIE_NAME = "authToken";
 
-    public JwtAuthenticationFilter(JwtService jwtService, UsuarioRepository usuarioRepository) {
+    public JwtAuthenticationFilter(JwtService jwtService, UsuarioRepository usuarioRepository, Api.Cocesna.Sesion.Service.SesionService sesionService) {
         this.jwtService = jwtService;
         this.usuarioRepository = usuarioRepository;
+        this.sesionService = sesionService;
     }
 
     @Override
@@ -81,6 +83,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     return;
                 }
 
+                if (!sesionService.estaVigente(jwtService.extractSessionId(token))) {
+                    response.setHeader("Set-Cookie", "authToken=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None");
+                    sendError(response, "Sesion cerrada o inactiva", HttpServletResponse.SC_UNAUTHORIZED);
+                    return;
+                }
+
                 String role = jwtService.extractRole(token);
 
                 if (SecurityContextHolder.getContext().getAuthentication() == null) {
@@ -131,7 +139,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private boolean isPublicEndPoint(HttpServletRequest request) {
         String path = request.getRequestURI();
-        if (path.startsWith("/api/auth/me") || path.startsWith("/auth/me")) {
+        if (path.startsWith("/api/auth/me") || path.startsWith("/auth/me") || path.startsWith("/api/auth/actividad") || path.startsWith("/auth/actividad")) {
             return false;
         }
         return path.startsWith("/api/auth/") ||
