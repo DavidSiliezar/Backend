@@ -20,6 +20,8 @@ public class SolicitudCreditoVistaDTO {
     private String motivo;
     private String estado;
     private BigDecimal montoAprobado;
+    private BigDecimal disponibleActual;
+    private BigDecimal montoSugerido;
     private String respuesta;
     private String resueltoPor;
     private Date fechaSolicitud;

@@ -115,7 +115,26 @@ public class SolicitudCreditoService {
 
     public List<SolicitudCreditoVistaDTO> listar(String estadoRaw) {
         String estado = normalizarEstado(estadoRaw);
-        return repo.listar(estado).stream().map(SolicitudCreditoService::aVista).collect(Collectors.toList());
+        return repo.listar(estado).stream().map(s -> {
+            SolicitudCreditoVistaDTO d = aVista(s);
+            if (SolicitudCreditoEntity.PENDIENTE.equals(s.getEstado()) && s.getVehiculo() != null && s.getMonto() != null) {
+                BigDecimal disp = disponibleDe(s);
+                d.setDisponibleActual(disp);
+                d.setMontoSugerido(s.getMonto().subtract(disp).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP));
+            }
+            return d;
+        }).collect(Collectors.toList());
+    }
+
+    private BigDecimal disponibleDe(SolicitudCreditoEntity s) {
+        BigDecimal disp = creditoService.creditoDelVehiculo(CreditoService.COMBUSTIBLE, s.getVehiculo().getIdVehiculo(),
+                java.time.YearMonth.now()).getDisponible();
+        return disp == null || disp.signum() < 0 ? BigDecimal.ZERO : disp;
+    }
+
+    private BigDecimal faltante(SolicitudCreditoEntity s) {
+        if (s.getMonto() == null) return BigDecimal.ZERO;
+        return s.getMonto().subtract(disponibleDe(s)).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
     }
 
     public long pendientes() {
@@ -129,15 +148,20 @@ public class SolicitudCreditoService {
             throw new IllegalArgumentException("El conductor no tenía vehículo asignado al pedir el crédito; asígnelo desde Créditos.");
         }
         BigDecimal monto = dto == null ? null : dto.getMontoAprobado();
-        if (monto == null) monto = s.getMonto();
-        if (monto == null || monto.signum() <= 0) {
+        if (monto == null) {
+            monto = faltante(s);
+            if (monto.signum() <= 0) {
+                throw new IllegalArgumentException("El vehículo ya tiene crédito disponible suficiente para esta solicitud; rechácela o indique un monto.");
+            }
+        }
+        if (monto.signum() <= 0) {
             throw new IllegalArgumentException("Indique el monto en dólares que se suma al crédito de combustible");
         }
         monto = monto.setScale(2, RoundingMode.HALF_UP);
         creditoService.sumarAlMesActual(CreditoService.COMBUSTIBLE, s.getVehiculo().getIdVehiculo(), monto, correo);
 
         cerrar(s, SolicitudCreditoEntity.APROBADA, monto, dto == null ? null : dto.getRespuesta(), correo);
-        String mensaje = String.format(Locale.US, "Se aprobaron $%.2f de crédito de combustible para %s este mes.",
+        String mensaje = String.format(Locale.US, "Se agregaron $%.2f de crédito de combustible para %s este mes.",
                 monto, s.getVehiculo().getPlaca());
         if (s.getRespuesta() != null) mensaje += " " + s.getRespuesta();
         notificaciones.notificar(s.getConductor(), TIPO_SOLICITUD_RESUELTA, "Solicitud de crédito aprobada", mensaje, URL_CONDUCTOR, null);

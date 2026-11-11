@@ -180,4 +180,63 @@ class SolicitudCreditoMontoTest {
         when(repo.findById(99)).thenReturn(Optional.empty());
         assertThrows(Api.Cocesna.Exception.ResourceNotFoundException.class, () -> service.eliminar(99));
     }
+
+    private SolicitudCreditoEntity pendiente(String monto) {
+        SolicitudCreditoEntity s = new SolicitudCreditoEntity();
+        s.setIdSolicitud(11);
+        s.setEstado(SolicitudCreditoEntity.PENDIENTE);
+        s.setVehiculo(vehiculo);
+        s.setMonto(new BigDecimal(monto));
+        UsuarioEntity conductor = new UsuarioEntity();
+        conductor.setIdUsuario(7);
+        s.setConductor(conductor);
+        when(repo.findById(11)).thenReturn(Optional.of(s));
+        return s;
+    }
+
+    @Test
+    @DisplayName("Al aprobar sin monto solo se suma lo que falta: tiene 60 y pidió 70, se aprueban 10")
+    void apruebaSoloLoQueFalta() {
+        disponible("60.00");
+        pendiente("70.00");
+
+        Api.Cocesna.SolicitudCredito.DTO.SolicitudCreditoVistaDTO vista = service.aprobar(11, null, "admin@cocesna.org");
+
+        verify(creditoService).sumarAlMesActual(eq(CreditoService.COMBUSTIBLE), eq(3), eq(new BigDecimal("10.00")), anyString());
+        assertEquals(new BigDecimal("10.00"), vista.getMontoAprobado());
+    }
+
+    @Test
+    @DisplayName("Con crédito agotado se aprueba el monto completo pedido")
+    void apruebaTodoSiNoHayDisponible() {
+        disponible("0.00");
+        pendiente("70.00");
+
+        service.aprobar(11, null, "admin@cocesna.org");
+
+        verify(creditoService).sumarAlMesActual(eq(CreditoService.COMBUSTIBLE), eq(3), eq(new BigDecimal("70.00")), anyString());
+    }
+
+    @Test
+    @DisplayName("Si el disponible ya cubre lo pedido no se aprueba solo; con monto explícito sí")
+    void sinFaltanteRequiereMontoExplicito() {
+        disponible("80.00");
+        pendiente("70.00");
+
+        assertThrows(IllegalArgumentException.class, () -> service.aprobar(11, null, "admin@cocesna.org"));
+        verify(creditoService, never()).sumarAlMesActual(anyString(), any(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("La bandeja muestra el disponible actual y el monto sugerido de las pendientes")
+    void listaConSugerido() {
+        disponible("60.00");
+        SolicitudCreditoEntity entidad = pendiente("70.00");
+        when(repo.listar(SolicitudCreditoEntity.PENDIENTE)).thenReturn(List.of(entidad));
+
+        Api.Cocesna.SolicitudCredito.DTO.SolicitudCreditoVistaDTO fila = service.listar("Pendiente").get(0);
+
+        assertEquals(new BigDecimal("60.00"), fila.getDisponibleActual());
+        assertEquals(new BigDecimal("10.00"), fila.getMontoSugerido());
+    }
 }
