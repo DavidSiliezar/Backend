@@ -215,6 +215,7 @@ public class RegistromantenimientoService {
         RegistromantenimientoEntity entidad = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Registro de mantenimiento no encontrado para actualizar con ID: " + id));
 
+        validarCambioDeFecha(entidad.getFechaentrada(), dto.getFechaentrada());
         entidad.setFechaentrada(dto.getFechaentrada());
         entidad.setFechasalida(dto.getFechasalida());
         entidad.setObservaciones(dto.getObservaciones());
@@ -302,11 +303,14 @@ public class RegistromantenimientoService {
             if (fe == null) {
                 entidad.setFechaentrada(null);
             } else {
+                Date nueva;
                 try {
-                    entidad.setFechaentrada(new java.text.SimpleDateFormat("yyyy-MM-dd").parse(fe.toString()));
+                    nueva = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(fe.toString());
                 } catch (Exception e) {
                     throw new IllegalArgumentException("Formato de fechaentrada inválido. Debe ser yyyy-MM-dd");
                 }
+                validarCambioDeFecha(entidad.getFechaentrada(), nueva);
+                entidad.setFechaentrada(nueva);
             }
         }
         if (campos.containsKey("horaProgramada")) {
@@ -387,6 +391,16 @@ public class RegistromantenimientoService {
         if (fechaInicio != null) res.put("fechaInicio", fechaInicio);
         if (fechaFin != null) res.put("fechaFin", fechaFin);
         return res;
+    }
+
+    private static void validarCambioDeFecha(Date actual, Date nueva) {
+        if (nueva == null || actual == null) return;
+        java.time.ZoneId zona = java.time.ZoneId.systemDefault();
+        java.time.LocalDate anterior = new Date(actual.getTime()).toInstant().atZone(zona).toLocalDate();
+        java.time.LocalDate elegida = new Date(nueva.getTime()).toInstant().atZone(zona).toLocalDate();
+        if (!elegida.equals(anterior) && elegida.isBefore(java.time.LocalDate.now(zona))) {
+            throw new IllegalArgumentException("No se puede cambiar el mantenimiento a una fecha anterior a hoy.");
+        }
     }
 
     private static String blankANull(String s) {

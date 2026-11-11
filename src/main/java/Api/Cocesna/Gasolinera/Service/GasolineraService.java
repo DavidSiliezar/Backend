@@ -52,6 +52,7 @@ public class GasolineraService {
         if (dto == null) throw new IllegalArgumentException("Los datos de la gasolinera no pueden ser nulos");
         String nombre = limpiar(dto.getNombre());
         String direccion = limpiar(dto.getDireccion());
+        validarDireccion(direccion);
         validarNoDuplicada(nombre, direccion, null);
 
         GasolineraEntity g = new GasolineraEntity();
@@ -75,6 +76,9 @@ public class GasolineraService {
                 .orElseThrow(() -> new ResourceNotFoundException("Gasolinera no encontrada con ID: " + id));
         String nombre = limpiar(dto.getNombre());
         String direccion = limpiar(dto.getDireccion());
+        if (direccion != null || g.getDireccion() != null) {
+            validarDireccion(direccion);
+        }
         validarNoDuplicada(nombre, direccion, id);
 
         g.setNombre(nombre);
@@ -105,13 +109,31 @@ public class GasolineraService {
 
     // ------------------------------------------------------------------ internos
 
+    private static final int DIRECCION_MINIMA = 5;
+
+    private static void validarDireccion(String direccion) {
+        if (direccion == null || direccion.length() < DIRECCION_MINIMA) {
+            throw new IllegalArgumentException("La dirección de la gasolinera es obligatoria (mínimo " + DIRECCION_MINIMA + " caracteres).");
+        }
+    }
+
     private void validarNoDuplicada(String nombre, String direccion, Integer idActual) {
         if (nombre == null) throw new IllegalArgumentException("El nombre de la gasolinera es obligatorio");
-        boolean existe = repo.findDuplicadas(nombre, direccion).stream()
-                .anyMatch(g -> idActual == null || !g.getIdGasolinera().equals(idActual));
+        if (direccion == null) return;
+        String nombreNorm = normalizar(nombre);
+        String direccionNorm = normalizar(direccion);
+        boolean existe = repo.findAllByOrderByNombreAsc().stream()
+                .filter(g -> idActual == null || !g.getIdGasolinera().equals(idActual))
+                .anyMatch(g -> normalizar(g.getNombre()).equals(nombreNorm) && normalizar(g.getDireccion()).equals(direccionNorm));
         if (existe) {
             throw new IllegalArgumentException("Ya existe una gasolinera con ese nombre y dirección.");
         }
+    }
+
+    private static String normalizar(String texto) {
+        if (texto == null) return "";
+        String sinTildes = java.text.Normalizer.normalize(texto, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        return sinTildes.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
     }
 
     private static String limpiar(String texto) {

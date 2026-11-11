@@ -118,4 +118,36 @@ class GasolineraServiceTest {
         em.persist(v);
         return v;
     }
+
+    @Test
+    @DisplayName("La dirección es obligatoria al crear y al editar")
+    void direccionObligatoria() {
+        assertThrows(IllegalArgumentException.class, () -> service.crear(dto("Puma", null), null));
+        assertThrows(IllegalArgumentException.class, () -> service.crear(dto("Puma", "   "), null));
+        assertThrows(IllegalArgumentException.class, () -> service.crear(dto("Puma", "Ab"), null));
+        GasolineraDTO g = service.crear(dto("Puma", "Km 12 carretera"), null);
+        assertThrows(IllegalArgumentException.class, () -> service.actualizar(g.getIdGasolinera(), dto("Puma", "")));
+    }
+
+    @Test
+    @DisplayName("Detecta duplicados aunque cambien tildes, espacios o signos")
+    void duplicadasNormalizadas() {
+        service.crear(dto("Gasolinera Ceibo", "Colonia Escalón, Calle 3"), null);
+        assertThrows(IllegalArgumentException.class, () -> service.crear(dto("gasolinera  ceibo", "colonia escalon calle 3"), null));
+    }
+
+    @Test
+    @DisplayName("Una gasolinera antigua sin dirección se puede desactivar sin pedirle dirección")
+    void antiguaSinDireccionSePuedeDesactivar() {
+        Api.Cocesna.Gasolinera.Entity.GasolineraEntity vieja = new Api.Cocesna.Gasolinera.Entity.GasolineraEntity();
+        vieja.setNombre("Texaco");
+        vieja.setPais("SV");
+        vieja.setActiva(1);
+        vieja.setFechaCreacion(new java.util.Date());
+        em.persistAndFlush(vieja);
+        GasolineraDTO cambios = dto("Texaco", null);
+        cambios.setActiva(false);
+        GasolineraDTO resultado = assertDoesNotThrow(() -> service.actualizar(vieja.getIdGasolinera(), cambios));
+        assertFalse(resultado.getActiva());
+    }
 }

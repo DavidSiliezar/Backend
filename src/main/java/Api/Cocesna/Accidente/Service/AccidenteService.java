@@ -31,11 +31,24 @@ public class AccidenteService {
         this.cloudinaryService = cloudinaryService;
     }
 
+    private static final int DESCRIPCION_MINIMA = 50;
+
+    private static void validarDescripcion(String nueva, String actual) {
+        if (nueva != null && actual != null && nueva.trim().equals(actual.trim())) {
+            return;
+        }
+        String texto = nueva == null ? "" : nueva.trim().replaceAll("\\s+", " ");
+        if (texto.length() < DESCRIPCION_MINIMA) {
+            throw new IllegalArgumentException("La descripción del siniestro debe tener al menos " + DESCRIPCION_MINIMA + " caracteres para detallar lo sucedido.");
+        }
+    }
+
     @Transactional
     public AccidenteDTO insertarDatos(@Valid AccidenteDTO jsonData, MultipartFile foto) throws java.io.IOException {
         if (jsonData == null) {
             throw new IllegalArgumentException("El dato no puede ser nulo");
         }
+        validarDescripcion(jsonData.getDescripcion(), null);
         if (jsonData.getPoliza() != null && repo.existsByPoliza(jsonData.getPoliza())) {
             throw new IllegalArgumentException("La poliza ingresada ya se encuentra registrada en otro accidente.");
         }
@@ -134,6 +147,7 @@ public class AccidenteService {
         AccidenteEntity entidad = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Accidente no encontrado para actualizar con ID: " + id));
 
+        validarDescripcion(dto.getDescripcion(), entidad.getDescripcion());
         entidad.setFechaaccidente(dto.getFechaaccidente());
         entidad.setLugar(dto.getLugar());
         entidad.setDescripcion(dto.getDescripcion());
@@ -171,6 +185,7 @@ public class AccidenteService {
             entidad.setLugar((String) campos.get("lugar"));
         }
         if (campos.containsKey("descripcion") && campos.get("descripcion") != null) {
+            validarDescripcion((String) campos.get("descripcion"), entidad.getDescripcion());
             entidad.setDescripcion((String) campos.get("descripcion"));
         }
         if (campos.containsKey("imagen") && campos.get("imagen") != null) {
