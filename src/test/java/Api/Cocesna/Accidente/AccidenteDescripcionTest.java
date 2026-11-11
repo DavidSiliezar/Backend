@@ -46,12 +46,12 @@ class AccidenteDescripcionTest {
     void rechazaDescripcionCortaOVaciaAlCrear() throws Exception {
         assertThrows(IllegalArgumentException.class, () -> service.insertarDatos(dto("Choque leve"), null));
         assertThrows(IllegalArgumentException.class, () -> service.insertarDatos(dto(null), null));
-        assertThrows(IllegalArgumentException.class, () -> service.insertarDatos(dto("   " + "a".repeat(30) + "   "), null));
+        assertThrows(IllegalArgumentException.class, () -> service.insertarDatos(dto("   " + "a".repeat(15) + "   "), null));
         verify(repo, never()).save(any());
     }
 
     @Test
-    void aceptaDescripcionDeAlMenos50Caracteres() throws Exception {
+    void aceptaDescripcionDeAlMenos20Caracteres() throws Exception {
         service.insertarDatos(dto(DESCRIPCION_VALIDA), null);
         verify(repo).save(any());
     }
@@ -66,5 +66,12 @@ class AccidenteDescripcionTest {
         service.actualizarParcial(5, Map.of("descripcion", "Choque leve"));
         assertThrows(IllegalArgumentException.class, () -> service.actualizarParcial(5, Map.of("descripcion", "Choque fuerte")));
         service.actualizarParcial(5, Map.of("descripcion", DESCRIPCION_VALIDA));
+    }
+
+    @Test
+    void elLimiteEs20Caracteres() throws Exception {
+        assertThrows(IllegalArgumentException.class, () -> service.insertarDatos(dto("a".repeat(19)), null));
+        service.insertarDatos(dto("a".repeat(20)), null);
+        verify(repo).save(any());
     }
 }

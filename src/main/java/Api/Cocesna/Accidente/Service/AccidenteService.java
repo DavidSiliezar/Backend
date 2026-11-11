@@ -31,7 +31,7 @@ public class AccidenteService {
         this.cloudinaryService = cloudinaryService;
     }
 
-    private static final int DESCRIPCION_MINIMA = 50;
+    private static final int DESCRIPCION_MINIMA = 20;
 
     private static void validarDescripcion(String nueva, String actual) {
         if (nueva != null && actual != null && nueva.trim().equals(actual.trim())) {
