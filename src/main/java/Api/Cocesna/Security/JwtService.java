@@ -20,8 +20,11 @@ public class JwtService {
     @Value("${JWT_SECRET}")
     private String secretKey;
 
-    // 24 horas en milisegundos (24 * 60 * 60 * 1000)
-    private static final long EXPIRATION_TIME = 86400000L; 
+    public static final long SESION_MINUTOS = 45L;
+    public static final long SESION_MILISEGUNDOS = SESION_MINUTOS * 60L * 1000L;
+    public static final long SESION_SEGUNDOS = SESION_MINUTOS * 60L;
+
+    private static final long EXPIRATION_TIME = SESION_MILISEGUNDOS;
 
     private SecretKey getSigningKey() {
         byte[] keyBytes = secretKey.getBytes(StandardCharsets.UTF_8);
