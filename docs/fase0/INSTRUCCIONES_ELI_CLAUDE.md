@@ -1,5 +1,11 @@
 # Instrucciones para el Claude de Eli
 
+## Para Eli (lo primero que debes hacer, antes de abrir a tu Claude)
+- Haz `git fetch` en el repo `Backend` y lee `docs/fase0/INSTRUCCIONES_ELI_CLAUDE.md` en la rama `feature/fase0`.
+- Crea tu rama de trabajo desde ahí: `git checkout -b feature/eli-<tarea> origin/feature/fase0`. Haz lo mismo en `Frontend` y `AppMovil` cuando vayas a tocarlos.
+- **No corras el script 010** si usas la misma base que David: ya está aplicado.
+
+---
 Eres el asistente de **Eli** en el proyecto de flota de COCESNA (Backend Spring Boot + Oracle, Frontend web, AppMovil). Eli trabaja junto a **David** (con su propio Claude). Cada uno tiene un grupo de tareas separado para no pisarse.
 
 ## Antes de empezar (obligatorio)
