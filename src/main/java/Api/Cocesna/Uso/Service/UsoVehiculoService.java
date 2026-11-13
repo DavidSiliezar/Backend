@@ -70,6 +70,25 @@ public class UsoVehiculoService {
                 .collect(Collectors.toList());
     }
 
+    /** Usuarios activos que pueden acompanar en una salida (no tienen ya un vehiculo en uso). */
+    public List<UsoConductorDTO> conductoresDisponibles() {
+        Set<Integer> ocupados = repo.findByEstado(UsoVehiculoEntity.EN_USO).stream()
+                .flatMap(u -> u.getConductores().stream())
+                .map(c -> c.getUsuario().getIdUsuario())
+                .collect(Collectors.toSet());
+        return usuarioRepo.findAll().stream()
+                .filter(u -> u.getActivo() == null || u.getActivo() == 1)
+                .filter(u -> !ocupados.contains(u.getIdUsuario()))
+                .sorted(Comparator.comparing(u -> nombre(u).toLowerCase()))
+                .map(u -> {
+                    UsoConductorDTO d = new UsoConductorDTO();
+                    d.setIdUsuario(u.getIdUsuario());
+                    d.setNombre(nombre(u));
+                    return d;
+                })
+                .collect(Collectors.toList());
+    }
+
     /** Usos abiertos: quien tiene cada vehiculo en este momento (lista de vehiculos y GPS). */
     public List<UsoDTO> activos() {
         return repo.findByEstado(UsoVehiculoEntity.EN_USO).stream().map(this::aDTO).collect(Collectors.toList());

@@ -44,10 +44,17 @@ Todos requieren sesión. Roles: Administrador y Técnico de Mantenimiento, salvo
 | `GET /api/usos?vehiculo=&sitio=&desde=yyyy-MM-dd&hasta=yyyy-MM-dd` | Historial filtrable (lo usará el Excel de Eli) |
 | `POST /api/usos` | Registrar salida. Cuerpo: `idVehiculo`, `idSitio`, `destinoMision`, `kmSalida`, `nivelCombustible` (`E`, `1/4`, `1/2`, `3/4`, `F`), `observaciones`, `firmaAutorizacionBase64` (opcional), `conductores[]` con `idUsuario`, `iniciales`, `firmaBase64`. El usuario autenticado debe ir en `conductores` (es el principal, con firma) |
 | `PATCH /api/usos/{id}/cerrar` | Registrar llegada. Cuerpo: `kmLlegada`, `nivelCombustible`, `observaciones`, `firmas[]` con `idUsuario` y `firmaBase64`. Lo cierra un conductor del uso o un administrador |
+| `GET /api/usos/conductores` | Usuarios activos sin vehículo en uso (solo `idUsuario` y `nombre`), para agregar acompañantes |
 
 Reglas que aplica el backend: un vehículo solo puede tener un uso abierto; un usuario solo puede estar en un uso abierto a la vez; km de salida no menor al último del vehículo; km de llegada no menor al de salida; al salir el vehículo pasa a "En uso" y al cerrar vuelve a "Operativo" y su kilometraje se actualiza. Las firmas llegan como PNG en base64 y se guardan en Cloudinary (carpeta `cocesna/firmas`). Cada cambio avisa por WebSocket a `/topic/usos` y `/topic/sitios`.
 
 Eli: para E6 (Excel y reportes) usa `GET /api/usos` con sus filtros. No dependas de nada más de aquí.
+
+## 4b. D2 (flujo móvil) — qué cambió y qué debe saber Eli
+- **Sin vehículo asignado.** Los reportes de falla e incidente ahora se hacen sobre el vehículo que el técnico tiene **en uso**. `FallaService.crear` acepta al conductor de un uso abierto de ese vehículo (la asignación antigua sigue valiendo para datos viejos). Los accidentes se ligan directo a `fkVehiculo` y `fkUsuario`; `fkAsignacion` ya es opcional.
+- **Script nuevo `010_B_ACCIDENTE_VEHICULO_Y_USUARIO.sql`** (Copias-COCESNA): agrega `FK_VEHICULO` y `FK_USUARIO` a `TBL_ACCIDENTE`, vuelve opcional `FK_ASIGNACION` y cambia su FK a `ON DELETE SET NULL` (antes borraba el accidente al borrar la asignación). **David lo ejecuta**; Eli no.
+- **Móvil.** Nuevas pantallas `pages/conductor/destino.html` (destino → vehículo → documentos de salida con firma) y `llegada.html`. El inicio muestra "Elegir destino" o el vehículo en uso. `vehiculo.html` es la ficha y solo existe con un destino activo. Nuevos archivos `js/Services/uso.js` (`FleetUso`) y `js/firma.js` (`FleetFirma`).
+- **Para Eli (E1, vales):** el botón "Solicitar vale" de la ficha enlaza a `combustible.html#solicitar`. Cuando rehagas el flujo de vales, usa `FleetUso.sincronizar()` (devuelve `{ uso, vehiculo }` y deja el vehículo en `sessionStorage.fleet_vehiculo_activo`) en lugar de buscar asignaciones. Las pantallas `combustible.html`, `agregar-combustible.html`, `solicitudes-credito.html` y `mantenimiento.html` de la móvil todavía buscan el vehículo por asignación: son tuyas (E1 y E3) y no las toqué.
 
 ## 5. Archivos compartidos (solo tocar de uno en uno, avisando)
 `InterfacesWeb.java`, `sidebar.js`, `menu.js`, `interfacesTrabajador.js`, `api.config.js`, `COCESNA_DESPLIEGUE.sql`.

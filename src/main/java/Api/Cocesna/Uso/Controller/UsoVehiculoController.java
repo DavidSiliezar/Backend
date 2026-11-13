@@ -48,6 +48,12 @@ public class UsoVehiculoController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.disponibles()));
     }
 
+    /** Usuarios que se pueden agregar como acompanantes (solo id y nombre). */
+    @GetMapping("/conductores")
+    public ResponseEntity<ApiResponse<List<UsoConductorDTO>>> conductores() {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.conductoresDisponibles()));
+    }
+
     /** Usos abiertos de toda la flota: conductores en vivo por placa. */
     @GetMapping("/activos")
     public ResponseEntity<ApiResponse<List<UsoDTO>>> activos() {

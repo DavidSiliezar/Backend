@@ -25,6 +25,9 @@ public class AccidenteService {
     private final AsignacionvehiculoRepository asignacionRepo;
     private final CloudinaryService cloudinaryService;
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
+
     public AccidenteService(AccidenteRepository repo, AsignacionvehiculoRepository asignacionRepo, CloudinaryService cloudinaryService) {
         this.repo = repo;
         this.asignacionRepo = asignacionRepo;
@@ -77,22 +80,26 @@ public class AccidenteService {
         objDTO.setEstado(entitySave.getEstado());
         if (entitySave.getAsignacion() != null) {
             objDTO.setFkAsignacion(entitySave.getAsignacion().getIdAsignacion());
-            if (entitySave.getAsignacion().getVehiculo() != null) {
-                objDTO.setFkVehiculo(entitySave.getAsignacion().getVehiculo().getIdVehiculo());
-                objDTO.setPlacaVehiculo(entitySave.getAsignacion().getVehiculo().getPlaca());
-            }
-            if (entitySave.getAsignacion().getUsuario() != null) {
-                objDTO.setFkUsuario(entitySave.getAsignacion().getUsuario().getIdUsuario());
-                Api.Cocesna.Usuario.Entity.UsuarioEntity conductor = entitySave.getAsignacion().getUsuario();
-                objDTO.setNombreConductor(conductor.getNombre() + " " + conductor.getApellido());
-                objDTO.setCorreoConductor(conductor.getCorreo());
-                objDTO.setTelefonoConductor(conductor.getTelefono());
-                objDTO.setDuiConductor(conductor.getDui());
-                objDTO.setCarnetConductor(conductor.getCarnet());
-                objDTO.setPaisConductor(conductor.getPais());
-                objDTO.setImagenConductor(conductor.getImagen());
-                objDTO.setConductorActivo(conductor.getActivo() == null || conductor.getActivo() != 0);
-            }
+        }
+        // Vehiculo y conductor: primero los directos; los accidentes antiguos los tienen por la asignacion.
+        Api.Cocesna.Vehiculo.Entity.VehiculoEntity vehiculo = entitySave.getVehiculo() != null ? entitySave.getVehiculo()
+                : (entitySave.getAsignacion() != null ? entitySave.getAsignacion().getVehiculo() : null);
+        Api.Cocesna.Usuario.Entity.UsuarioEntity conductor = entitySave.getUsuario() != null ? entitySave.getUsuario()
+                : (entitySave.getAsignacion() != null ? entitySave.getAsignacion().getUsuario() : null);
+        if (vehiculo != null) {
+            objDTO.setFkVehiculo(vehiculo.getIdVehiculo());
+            objDTO.setPlacaVehiculo(vehiculo.getPlaca());
+        }
+        if (conductor != null) {
+            objDTO.setFkUsuario(conductor.getIdUsuario());
+            objDTO.setNombreConductor(conductor.getNombre() + " " + conductor.getApellido());
+            objDTO.setCorreoConductor(conductor.getCorreo());
+            objDTO.setTelefonoConductor(conductor.getTelefono());
+            objDTO.setDuiConductor(conductor.getDui());
+            objDTO.setCarnetConductor(conductor.getCarnet());
+            objDTO.setPaisConductor(conductor.getPais());
+            objDTO.setImagenConductor(conductor.getImagen());
+            objDTO.setConductorActivo(conductor.getActivo() == null || conductor.getActivo() != 0);
         }
         return objDTO;
     }
@@ -112,7 +119,18 @@ public class AccidenteService {
         if (jsonData.getFkAsignacion() != null) {
             objEntity.setAsignacion(asignacionRepo.getReferenceById(jsonData.getFkAsignacion()));
         }
+        asignarVehiculoYConductor(objEntity, jsonData);
         return objEntity;
+    }
+
+    /** Sin vehiculo asignado: el accidente se liga directo al vehiculo (y al conductor) que vienen en la peticion. */
+    private void asignarVehiculoYConductor(AccidenteEntity entidad, AccidenteDTO dto) {
+        if (dto.getFkVehiculo() != null) {
+            entidad.setVehiculo(em.getReference(Api.Cocesna.Vehiculo.Entity.VehiculoEntity.class, dto.getFkVehiculo()));
+        }
+        if (dto.getFkUsuario() != null) {
+            entidad.setUsuario(em.getReference(Api.Cocesna.Usuario.Entity.UsuarioEntity.class, dto.getFkUsuario()));
+        }
     }
 
     public org.springframework.data.domain.Page<AccidenteDTO> listarTodos(int page, int size, String sort) {
@@ -172,6 +190,7 @@ public class AccidenteService {
         if (dto.getFkAsignacion() != null) {
             entidad.setAsignacion(asignacionRepo.getReferenceById(dto.getFkAsignacion()));
         }
+        asignarVehiculoYConductor(entidad, dto);
         AccidenteEntity datosGuardados = repo.save(entidad);
         return convertirADTO(datosGuardados);
     }

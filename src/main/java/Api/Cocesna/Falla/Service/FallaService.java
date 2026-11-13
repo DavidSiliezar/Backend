@@ -64,6 +64,10 @@ public class FallaService {
     private final CategoriaFallaRepository categoriaRepo;
     private final NotificacionService notificaciones;
 
+    /** Uso de vehiculo: quien tiene el vehiculo en uso en este momento puede reportar sus fallas. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private Api.Cocesna.Uso.Repository.UsoVehiculoRepository usoRepo;
+
     /** Pantallas que se abren al tocar el aviso (web: administrador/técnico; app móvil: conductor). */
     static final String URL_GESTION = "/pages/reporteFallas.html";
     static final String URL_CONDUCTOR = "/pages/conductor/fallas.html";
@@ -171,14 +175,16 @@ public class FallaService {
         VehiculoEntity vehiculo = vehiculoRepo.findById(dto.getFkVehiculo())
                 .orElseThrow(() -> new ResourceNotFoundException("Vehículo no encontrado con ID: " + dto.getFkVehiculo()));
 
-        // Un conductor solo puede reportar fallas de los vehículos que tiene asignados.
+        // Un tecnico solo puede reportar fallas del vehiculo que tiene en uso (o, en datos antiguos, asignado).
         if (!esAdministrador(usuario)) {
-            boolean asignado = asignacionRepo.findByUsuarioId(usuario.getIdUsuario()).stream()
+            boolean enUso = usoRepo != null && usoRepo.existsByVehiculo_IdVehiculoAndEstadoAndConductores_Usuario_IdUsuario(
+                    vehiculo.getIdVehiculo(), Api.Cocesna.Uso.Entity.UsoVehiculoEntity.EN_USO, usuario.getIdUsuario());
+            boolean asignado = enUso || asignacionRepo.findByUsuarioId(usuario.getIdUsuario()).stream()
                     .filter(a -> a.getObservaciones() == null || !OBSERVACIONES_NO_VIGENTES.contains(a.getObservaciones()))
                     .map(AsignacionvehiculoEntity::getVehiculo)
                     .anyMatch(v -> v != null && v.getIdVehiculo().equals(vehiculo.getIdVehiculo()));
             if (!asignado) {
-                throw new AccessDeniedException("Solo puedes reportar fallas de los vehículos que tienes asignados.");
+                throw new AccessDeniedException("Solo puedes reportar fallas del vehículo que tienes en uso.");
             }
         }
 

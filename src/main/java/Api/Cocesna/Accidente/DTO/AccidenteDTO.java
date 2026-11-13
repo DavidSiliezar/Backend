@@ -44,12 +44,21 @@ public class AccidenteDTO {
     @Size(max = 50, message = "El estado no puede superar 50 caracteres")
     private String estado;
 
-    @NotNull(message = "La asignación del vehículo es obligatoria")
+    /** Legado: ya no es obligatoria. Se reemplaza por fkVehiculo y fkUsuario. */
     private Integer fkAsignacion;
 
-    // Campos enriquecidos de solo lectura
+    /** Vehiculo y conductor del accidente. En respuestas vienen enriquecidos. */
     private Integer fkUsuario;
     private Integer fkVehiculo;
+
+    /** El accidente debe llevar su vehiculo (directo) o, en clientes antiguos, la asignacion. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @jakarta.validation.constraints.AssertTrue(message = "Debes indicar el vehículo del accidente")
+    public boolean isVehiculoIndicado() {
+        return fkVehiculo != null || fkAsignacion != null;
+    }
+
+    // Campos enriquecidos de solo lectura
     private String placaVehiculo;
     private String nombreConductor;
     private String correoConductor;

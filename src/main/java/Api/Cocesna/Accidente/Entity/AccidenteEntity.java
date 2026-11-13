@@ -2,6 +2,8 @@ package Api.Cocesna.Accidente.Entity;
 
 import Api.Cocesna.Asignacionvehiculo.Entity.AsignacionvehiculoEntity;
 import Api.Cocesna.Registromantenimiento.Entity.RegistromantenimientoEntity;
+import Api.Cocesna.Usuario.Entity.UsuarioEntity;
+import Api.Cocesna.Vehiculo.Entity.VehiculoEntity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -53,9 +55,24 @@ public class AccidenteEntity {
     @Column(name = "ESTADO", nullable = false, length = 50)
     private String estado;
 
+    /** Legado: ya no hay vehiculo asignado. Solo los accidentes antiguos la conservan. */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "FK_ASIGNACION", nullable = false)
+    @JoinColumn(name = "FK_ASIGNACION")
     private AsignacionvehiculoEntity asignacion;
+
+    /** Vehiculo del accidente (directo, sin pasar por la asignacion). */
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "FK_VEHICULO")
+    private VehiculoEntity vehiculo;
+
+    /** Conductor que reporto o iba al mando. */
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "FK_USUARIO")
+    private UsuarioEntity usuario;
 
     @JsonIgnore
     @ToString.Exclude
