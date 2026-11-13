@@ -4,7 +4,6 @@ import Api.Cocesna.Accidente.DTO.AccidenteDTO;
 import Api.Cocesna.Accidente.Entity.AccidenteEntity;
 import Api.Cocesna.Accidente.Repository.AccidenteRepository;
 import Api.Cocesna.Accidente.Service.AccidenteService;
-import Api.Cocesna.Asignacionvehiculo.Repository.AsignacionvehiculoRepository;
 import Api.Cocesna.Config.CloudinaryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,7 +29,7 @@ class AccidenteDescripcionTest {
     @BeforeEach
     void preparar() {
         repo = mock(AccidenteRepository.class);
-        service = new AccidenteService(repo, mock(AsignacionvehiculoRepository.class), mock(CloudinaryService.class));
+        service = new AccidenteService(repo, mock(CloudinaryService.class));
         when(repo.save(any())).thenAnswer(i -> i.getArgument(0));
     }
 

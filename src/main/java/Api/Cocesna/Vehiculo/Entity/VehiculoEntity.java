@@ -1,6 +1,5 @@
 package Api.Cocesna.Vehiculo.Entity;
 
-import Api.Cocesna.Asignacionvehiculo.Entity.AsignacionvehiculoEntity;
 import Api.Cocesna.Registromantenimiento.Entity.RegistromantenimientoEntity;
 import Api.Cocesna.Tipo.Entity.TipoEntity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -63,12 +62,6 @@ public class VehiculoEntity {
 
     @Column(name = "IMAGEN_PUBLIC_ID", length = 4000)
     private String imagenPublicId;
-
-    @JsonIgnore
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    @OneToMany(mappedBy = "vehiculo", fetch = FetchType.LAZY)
-    private List<AsignacionvehiculoEntity> asignaciones = new ArrayList<>();
 
     @JsonIgnore
     @ToString.Exclude

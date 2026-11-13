@@ -46,6 +46,6 @@ public interface RegistromantenimientoRepository extends JpaRepository<Registrom
     long countCompletadasCorrectivoTotal();
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("UPDATE RegistromantenimientoEntity r SET r.accidente = null WHERE r.accidente.idAccidente IN (SELECT a.idAccidente FROM AccidenteEntity a WHERE a.asignacion.usuario.idUsuario = :idUsuario)")
+    @Query("UPDATE RegistromantenimientoEntity r SET r.accidente = null WHERE r.accidente.idAccidente IN (SELECT a.idAccidente FROM AccidenteEntity a WHERE a.usuario.idUsuario = :idUsuario)")
     void desvincularAccidentesPorUsuarioId(@Param("idUsuario") Integer idUsuario);
 }

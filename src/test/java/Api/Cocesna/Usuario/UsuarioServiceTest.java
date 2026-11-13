@@ -34,9 +34,6 @@ class UsuarioServiceTest {
     private CloudinaryService cloudinaryService;
 
     @Mock
-    private Api.Cocesna.Asignacionvehiculo.Repository.AsignacionvehiculoRepository asignacionRepo;
-
-    @Mock
     private Api.Cocesna.Accidente.Repository.AccidenteRepository accidenteRepo;
 
     @Mock
@@ -51,7 +48,7 @@ class UsuarioServiceTest {
     @BeforeEach
     void setUp() {
         passwordEncoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
-        usuarioService = new UsuarioService(repo, rolRepo, passwordEncoder, cloudinaryService, null, asignacionRepo, accidenteRepo, combustibleRepo, mantenimientoRepo);
+        usuarioService = new UsuarioService(repo, rolRepo, passwordEncoder, cloudinaryService, null, accidenteRepo, combustibleRepo, mantenimientoRepo);
     }
 
     @Test
@@ -130,7 +127,6 @@ class UsuarioServiceTest {
         verify(mantenimientoRepo, times(1)).desvincularAccidentesPorUsuarioId(33);
         verify(accidenteRepo, times(1)).deleteByUsuarioId(33);
         verify(combustibleRepo, times(1)).deleteByUsuarioId(33);
-        verify(asignacionRepo, times(1)).deleteByUsuarioId(33);
         verify(repo, times(1)).deleteById(33);
     }
 }

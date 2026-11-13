@@ -1,7 +1,5 @@
 package Api.Cocesna.Falla;
 
-import Api.Cocesna.Asignacionvehiculo.Entity.AsignacionvehiculoEntity;
-import Api.Cocesna.Asignacionvehiculo.Repository.AsignacionvehiculoRepository;
 import Api.Cocesna.Config.CloudinaryService;
 import Api.Cocesna.Exception.ResourceNotFoundException;
 import Api.Cocesna.Falla.DTO.FallaDTO;
@@ -38,7 +36,7 @@ class FallaServiceTest {
     private FallaRepository repo;
     private UsuarioRepository usuarioRepo;
     private VehiculoRepository vehiculoRepo;
-    private AsignacionvehiculoRepository asignacionRepo;
+    private Api.Cocesna.Uso.Repository.UsoVehiculoRepository usoRepo;
     private CloudinaryService cloudinary;
     private CategoriaFallaRepository categoriaRepo;
     private NotificacionService notificaciones;
@@ -53,11 +51,11 @@ class FallaServiceTest {
         repo = mock(FallaRepository.class);
         usuarioRepo = mock(UsuarioRepository.class);
         vehiculoRepo = mock(VehiculoRepository.class);
-        asignacionRepo = mock(AsignacionvehiculoRepository.class);
+        usoRepo = mock(Api.Cocesna.Uso.Repository.UsoVehiculoRepository.class);
         cloudinary = mock(CloudinaryService.class);
         categoriaRepo = mock(CategoriaFallaRepository.class);
         notificaciones = mock(NotificacionService.class);
-        service = new FallaService(repo, usuarioRepo, vehiculoRepo, asignacionRepo, cloudinary, categoriaRepo, notificaciones);
+        service = new FallaService(repo, usuarioRepo, vehiculoRepo, usoRepo, cloudinary, categoriaRepo, notificaciones);
 
         conductor = usuario(7, "Carlos", "Conductor", "Conductor");
         admin = usuario(1, "Ana", "Admin", "Administrador");
@@ -89,14 +87,6 @@ class FallaServiceTest {
         return v;
     }
 
-    private static AsignacionvehiculoEntity asignacion(UsuarioEntity u, VehiculoEntity v, String observaciones) {
-        AsignacionvehiculoEntity a = new AsignacionvehiculoEntity();
-        a.setUsuario(u);
-        a.setVehiculo(v);
-        a.setObservaciones(observaciones);
-        return a;
-    }
-
     private static FallaDTO dto(int vehiculo) {
         FallaDTO d = new FallaDTO();
         d.setFkVehiculo(vehiculo);
@@ -107,13 +97,10 @@ class FallaServiceTest {
         return d;
     }
 
-    private void asignar(int idVehiculo, String observaciones) {
-        List<AsignacionvehiculoEntity> actuales = new java.util.ArrayList<>();
-        try {
-            actuales.addAll(asignacionRepo.findByUsuarioId(7));
-        } catch (Exception ignorada) { /* el mock devuelve lista vacía */ }
-        actuales.add(asignacion(conductor, vehiculo(idVehiculo, "P00" + idVehiculo), observaciones));
-        when(asignacionRepo.findByUsuarioId(7)).thenReturn(actuales);
+    /** El conductor (id 7) tiene ese vehiculo en uso ahora (uso abierto). */
+    private void enUso(int idVehiculo) {
+        when(usoRepo.existsByVehiculo_IdVehiculoAndEstadoAndConductores_Usuario_IdUsuario(
+                idVehiculo, "EN_USO", 7)).thenReturn(true);
     }
 
     private FallaEntity falla(int id, UsuarioEntity reporta, String estado) {
@@ -134,7 +121,7 @@ class FallaServiceTest {
     @Test
     @DisplayName("El conductor reporta una falla de su vehículo vigente: queda pendiente y con datos normalizados")
     void conductorReportaFallaDeSuVehiculo() throws IOException {
-        asignar(1, "CONDUCTOR_ACTUAL");
+        enUso(1);
 
         FallaDTO resultado = service.crear(dto(1), null, "conductor@test.com");
 
@@ -150,7 +137,7 @@ class FallaServiceTest {
     @Test
     @DisplayName("Al reportar una falla se avisa a administradores y técnicos (bandeja + tiempo real)")
     void avisaAGestionAlReportar() throws IOException {
-        asignar(1, "CONDUCTOR_ACTUAL");
+        enUso(1);
 
         service.crear(dto(1), null, "conductor@test.com");
 
@@ -166,7 +153,7 @@ class FallaServiceTest {
     @Test
     @DisplayName("Si no se puede guardar el reporte no se avisa a nadie")
     void noAvisaSiFallaElGuardado() {
-        asignar(1, "CONDUCTOR_ACTUAL");
+        enUso(1);
         when(repo.save(any(FallaEntity.class))).thenThrow(new RuntimeException("db"));
 
         assertThrows(RuntimeException.class, () -> service.crear(dto(1), null, "conductor@test.com"));
@@ -175,27 +162,11 @@ class FallaServiceTest {
     }
 
     @Test
-    @DisplayName("Un conductor no puede reportar fallas de un vehículo que no tiene asignado")
+    @DisplayName("Un técnico no puede reportar fallas de un vehículo que no tiene en uso")
     void rechazaVehiculoAjeno() {
-        asignar(1, "CONDUCTOR_ACTUAL");
+        enUso(1);
         assertThrows(AccessDeniedException.class, () -> service.crear(dto(2), null, "conductor@test.com"));
         verify(repo, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("Las asignaciones de historial o de tickets de combustible no cuentan como vehículo vigente")
-    void ignoraAsignacionesNoVigentes() {
-        asignar(1, "HISTORIAL_VEHICULO");
-        asignar(2, "TICKET_COMBUSTIBLE");
-        assertThrows(AccessDeniedException.class, () -> service.crear(dto(1), null, "conductor@test.com"));
-        assertThrows(AccessDeniedException.class, () -> service.crear(dto(2), null, "conductor@test.com"));
-    }
-
-    @Test
-    @DisplayName("Una asignación sin observaciones sí cuenta como vigente")
-    void asignacionSinObservacionesEsVigente() throws IOException {
-        asignar(1, null);
-        assertEquals("PENDIENTE", service.crear(dto(1), null, "conductor@test.com").getEstado());
     }
 
     @Test
@@ -207,7 +178,7 @@ class FallaServiceTest {
     @Test
     @DisplayName("Categoría o gravedad fuera del catálogo se rechazan")
     void validaCatalogos() {
-        asignar(1, "CONDUCTOR_ACTUAL");
+        enUso(1);
         FallaDTO mala = dto(1);
         mala.setCategoria("XXX");
         assertThrows(IllegalArgumentException.class, () -> service.crear(mala, null, "conductor@test.com"));
@@ -225,7 +196,7 @@ class FallaServiceTest {
     @Test
     @DisplayName("Solo se aceptan imágenes en la foto adjunta")
     void rechazaArchivoQueNoEsImagen() {
-        asignar(1, "CONDUCTOR_ACTUAL");
+        enUso(1);
         MockMultipartFile pdf = new MockMultipartFile("foto", "x.pdf", "application/pdf", new byte[]{1, 2, 3});
         assertThrows(IllegalArgumentException.class, () -> service.crear(dto(1), pdf, "conductor@test.com"));
         verifyNoInteractions(cloudinary);
@@ -234,7 +205,7 @@ class FallaServiceTest {
     @Test
     @DisplayName("Si falla el guardado se borra la foto ya subida a Cloudinary")
     void borraFotoSiFallaElGuardado() throws IOException {
-        asignar(1, "CONDUCTOR_ACTUAL");
+        enUso(1);
         when(cloudinary.uploadImage(any(), anyString())).thenReturn(Map.of("url", "https://x/f.jpg", "public_id", "fallas/abc"));
         when(repo.save(any(FallaEntity.class))).thenThrow(new RuntimeException("BD caída"));
         MockMultipartFile foto = new MockMultipartFile("foto", "f.jpg", "image/jpeg", new byte[]{1, 2, 3});
@@ -248,7 +219,7 @@ class FallaServiceTest {
     @Test
     @DisplayName("Una categoría creada desde la web se acepta al reportar una falla")
     void aceptaCategoriaDelCatalogo() throws IOException {
-        asignar(1, "CONDUCTOR_ACTUAL");
+        enUso(1);
         when(categoriaRepo.existsByClave("SUSPENSION")).thenReturn(true);
         FallaDTO d = dto(1);
         d.setCategoria("suspension");

@@ -1,7 +1,6 @@
 package Api.Cocesna.Usuario.Service;
 
 import Api.Cocesna.Accidente.Repository.AccidenteRepository;
-import Api.Cocesna.Asignacionvehiculo.Repository.AsignacionvehiculoRepository;
 import Api.Cocesna.Combustible.Repository.CombustibleRepository;
 import Api.Cocesna.Email.EmailService;
 import Api.Cocesna.Exception.ResourceNotFoundException;
@@ -37,13 +36,12 @@ public class UsuarioService {
     private final PasswordEncoder passwordEncoder;
     private final Api.Cocesna.Config.CloudinaryService cloudinaryService;
     private final EmailService emailService;
-    private final AsignacionvehiculoRepository asignacionRepo;
     private final AccidenteRepository accidenteRepo;
     private final CombustibleRepository combustibleRepo;
     private final RegistromantenimientoRepository mantenimientoRepo;
 
     public UsuarioService(UsuarioRepository repo, RolRepository rolRepo, PasswordEncoder passwordEncoder, Api.Cocesna.Config.CloudinaryService cloudinaryService) {
-        this(repo, rolRepo, passwordEncoder, cloudinaryService, null, null, null, null, null);
+        this(repo, rolRepo, passwordEncoder, cloudinaryService, null, null, null, null);
     }
 
     @Autowired
@@ -52,7 +50,6 @@ public class UsuarioService {
                           PasswordEncoder passwordEncoder,
                           Api.Cocesna.Config.CloudinaryService cloudinaryService,
                           @Autowired(required = false) EmailService emailService,
-                          @Autowired(required = false) AsignacionvehiculoRepository asignacionRepo,
                           @Autowired(required = false) AccidenteRepository accidenteRepo,
                           @Autowired(required = false) CombustibleRepository combustibleRepo,
                           @Autowired(required = false) RegistromantenimientoRepository mantenimientoRepo) {
@@ -61,7 +58,6 @@ public class UsuarioService {
         this.passwordEncoder = passwordEncoder;
         this.cloudinaryService = cloudinaryService;
         this.emailService = emailService;
-        this.asignacionRepo = asignacionRepo;
         this.accidenteRepo = accidenteRepo;
         this.combustibleRepo = combustibleRepo;
         this.mantenimientoRepo = mantenimientoRepo;
@@ -213,9 +209,6 @@ public class UsuarioService {
         }
         if (combustibleRepo != null) {
             combustibleRepo.deleteByUsuarioId(id);
-        }
-        if (asignacionRepo != null) {
-            asignacionRepo.deleteByUsuarioId(id);
         }
         repo.deleteById(id);
         return true;

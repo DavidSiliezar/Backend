@@ -15,18 +15,18 @@ import java.util.Optional;
 @Repository
 public interface AccidenteRepository extends JpaRepository<AccidenteEntity, Integer> {
     
-    @EntityGraph(attributePaths = {"asignacion", "asignacion.vehiculo", "asignacion.usuario", "vehiculo", "usuario"})
+    @EntityGraph(attributePaths = {"vehiculo", "usuario"})
     Page<AccidenteEntity> findAll(Pageable pageable);
 
-    @EntityGraph(attributePaths = {"asignacion", "asignacion.vehiculo", "asignacion.usuario", "vehiculo", "usuario"})
+    @EntityGraph(attributePaths = {"vehiculo", "usuario"})
     Optional<AccidenteEntity> findById(Integer id);
 
     @Modifying
-    @Query("DELETE FROM AccidenteEntity a WHERE a.vehiculo.idVehiculo = :idVehiculo OR a.asignacion.idAsignacion IN (SELECT asig.idAsignacion FROM AsignacionvehiculoEntity asig WHERE asig.vehiculo.idVehiculo = :idVehiculo)")
+    @Query("DELETE FROM AccidenteEntity a WHERE a.vehiculo.idVehiculo = :idVehiculo")
     void deleteByVehiculoId(@Param("idVehiculo") Integer idVehiculo);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("DELETE FROM AccidenteEntity a WHERE a.usuario.idUsuario = :idUsuario OR a.asignacion.idAsignacion IN (SELECT asig.idAsignacion FROM AsignacionvehiculoEntity asig WHERE asig.usuario.idUsuario = :idUsuario)")
+    @Query("DELETE FROM AccidenteEntity a WHERE a.usuario.idUsuario = :idUsuario")
     void deleteByUsuarioId(@Param("idUsuario") Integer idUsuario);
 
     boolean existsByPoliza(String poliza);

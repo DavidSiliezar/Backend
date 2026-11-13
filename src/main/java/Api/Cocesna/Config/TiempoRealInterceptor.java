@@ -19,7 +19,6 @@ public class TiempoRealInterceptor implements HandlerInterceptor {
     private static final Set<String> METODOS_MUTACION = Set.of("POST", "PUT", "PATCH", "DELETE");
 
     static final Map<String, List<String>> TEMAS_POR_RECURSO = Map.of(
-            "asignaciones", List.of("/topic/vehiculos", "/topic/asignaciones"),
             "detallemantenimientos", List.of("/topic/mantenimientos"),
             "servicios", List.of("/topic/mantenimientos"),
             "tipomantenimientos", List.of("/topic/mantenimientos"),

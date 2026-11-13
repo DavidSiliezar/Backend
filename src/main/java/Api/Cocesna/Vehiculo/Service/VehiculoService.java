@@ -1,7 +1,6 @@
 package Api.Cocesna.Vehiculo.Service;
 
 import Api.Cocesna.Accidente.Repository.AccidenteRepository;
-import Api.Cocesna.Asignacionvehiculo.Repository.AsignacionvehiculoRepository;
 import Api.Cocesna.Combustible.Repository.CombustibleRepository;
 import Api.Cocesna.Detallemantenimiento.Repository.DetallemantenimientoRepository;
 import Api.Cocesna.Exception.ResourceNotFoundException;
@@ -27,7 +26,6 @@ public class VehiculoService {
 
     private final VehiculoRepository repo;
     private final TipoRepository tipoRepo;
-    private final AsignacionvehiculoRepository asignacionRepo;
     private final AccidenteRepository accidenteRepo;
     private final CombustibleRepository combustibleRepo;
     private final RegistromantenimientoRepository mantenimientoRepo;
@@ -36,7 +34,6 @@ public class VehiculoService {
 
     public VehiculoService(VehiculoRepository repo,
                            TipoRepository tipoRepo,
-                           AsignacionvehiculoRepository asignacionRepo,
                            AccidenteRepository accidenteRepo,
                            CombustibleRepository combustibleRepo,
                            RegistromantenimientoRepository mantenimientoRepo,
@@ -44,7 +41,6 @@ public class VehiculoService {
                            Api.Cocesna.Config.CloudinaryService cloudinaryService) {
         this.repo = repo;
         this.tipoRepo = tipoRepo;
-        this.asignacionRepo = asignacionRepo;
         this.accidenteRepo = accidenteRepo;
         this.combustibleRepo = combustibleRepo;
         this.mantenimientoRepo = mantenimientoRepo;
@@ -243,7 +239,6 @@ public class VehiculoService {
         mantenimientoRepo.deleteByVehiculoId(id);
         combustibleRepo.deleteByVehiculoId(id);
         accidenteRepo.deleteByVehiculoId(id);
-        asignacionRepo.deleteByVehiculoId(id);
         repo.deleteById(id);
         return true;
     }

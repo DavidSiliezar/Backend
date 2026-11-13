@@ -1,7 +1,5 @@
 package Api.Cocesna.Falla.Service;
 
-import Api.Cocesna.Asignacionvehiculo.Entity.AsignacionvehiculoEntity;
-import Api.Cocesna.Asignacionvehiculo.Repository.AsignacionvehiculoRepository;
 import Api.Cocesna.Config.CloudinaryService;
 import Api.Cocesna.Exception.ResourceNotFoundException;
 import Api.Cocesna.Falla.DTO.CategoriaFallaDTO;
@@ -51,34 +49,28 @@ public class FallaService {
     public static final Set<String> ESTADOS = Set.of("PENDIENTE", "EN_REVISION", "RESUELTA", "DESCARTADA");
     private static final Set<String> ESTADOS_ABIERTOS = Set.of("PENDIENTE", "EN_REVISION");
     private static final Set<String> GRAVEDADES_ALTAS = Set.of("ALTA", "CRITICA");
-    /** Asignaciones que ya no son un vehículo vigente del conductor (historial) o que solo sirven para tickets de combustible. */
-    private static final Set<String> OBSERVACIONES_NO_VIGENTES = Set.of("HISTORIAL_VEHICULO", "TICKET_COMBUSTIBLE");
     private static final ZoneId ZONA = ZoneId.of("America/El_Salvador");
     private static final long TAMANO_MAX_FOTO = 10L * 1024 * 1024;
 
     private final FallaRepository repo;
     private final UsuarioRepository usuarioRepo;
     private final VehiculoRepository vehiculoRepo;
-    private final AsignacionvehiculoRepository asignacionRepo;
+    private final Api.Cocesna.Uso.Repository.UsoVehiculoRepository usoRepo;
     private final CloudinaryService cloudinaryService;
     private final CategoriaFallaRepository categoriaRepo;
     private final NotificacionService notificaciones;
-
-    /** Uso de vehiculo: quien tiene el vehiculo en uso en este momento puede reportar sus fallas. */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private Api.Cocesna.Uso.Repository.UsoVehiculoRepository usoRepo;
 
     /** Pantallas que se abren al tocar el aviso (web: administrador/técnico; app móvil: conductor). */
     static final String URL_GESTION = "/pages/reporteFallas.html";
     static final String URL_CONDUCTOR = "/pages/conductor/fallas.html";
 
     public FallaService(FallaRepository repo, UsuarioRepository usuarioRepo, VehiculoRepository vehiculoRepo,
-                        AsignacionvehiculoRepository asignacionRepo, CloudinaryService cloudinaryService,
+                        Api.Cocesna.Uso.Repository.UsoVehiculoRepository usoRepo, CloudinaryService cloudinaryService,
                         CategoriaFallaRepository categoriaRepo, NotificacionService notificaciones) {
         this.repo = repo;
         this.usuarioRepo = usuarioRepo;
         this.vehiculoRepo = vehiculoRepo;
-        this.asignacionRepo = asignacionRepo;
+        this.usoRepo = usoRepo;
         this.cloudinaryService = cloudinaryService;
         this.categoriaRepo = categoriaRepo;
         this.notificaciones = notificaciones;
@@ -175,15 +167,11 @@ public class FallaService {
         VehiculoEntity vehiculo = vehiculoRepo.findById(dto.getFkVehiculo())
                 .orElseThrow(() -> new ResourceNotFoundException("Vehículo no encontrado con ID: " + dto.getFkVehiculo()));
 
-        // Un tecnico solo puede reportar fallas del vehiculo que tiene en uso (o, en datos antiguos, asignado).
+        // Un tecnico solo puede reportar fallas del vehiculo que tiene en uso.
         if (!esAdministrador(usuario)) {
-            boolean enUso = usoRepo != null && usoRepo.existsByVehiculo_IdVehiculoAndEstadoAndConductores_Usuario_IdUsuario(
+            boolean enUso = usoRepo.existsByVehiculo_IdVehiculoAndEstadoAndConductores_Usuario_IdUsuario(
                     vehiculo.getIdVehiculo(), Api.Cocesna.Uso.Entity.UsoVehiculoEntity.EN_USO, usuario.getIdUsuario());
-            boolean asignado = enUso || asignacionRepo.findByUsuarioId(usuario.getIdUsuario()).stream()
-                    .filter(a -> a.getObservaciones() == null || !OBSERVACIONES_NO_VIGENTES.contains(a.getObservaciones()))
-                    .map(AsignacionvehiculoEntity::getVehiculo)
-                    .anyMatch(v -> v != null && v.getIdVehiculo().equals(vehiculo.getIdVehiculo()));
-            if (!asignado) {
+            if (!enUso) {
                 throw new AccessDeniedException("Solo puedes reportar fallas del vehículo que tienes en uso.");
             }
         }

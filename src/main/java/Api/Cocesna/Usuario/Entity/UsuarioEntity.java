@@ -1,6 +1,5 @@
 package Api.Cocesna.Usuario.Entity;
 
-import Api.Cocesna.Asignacionvehiculo.Entity.AsignacionvehiculoEntity;
 import Api.Cocesna.Rol.Entity.RolEntity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
@@ -72,11 +71,5 @@ public class UsuarioEntity {
 
     @Column(name = "IMAGEN_PUBLIC_ID", length = 250)
     private String imagenPublicId;
-
-    @JsonIgnore
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    @OneToMany(mappedBy = "usuario", fetch = FetchType.LAZY)
-    private List<AsignacionvehiculoEntity> asignaciones = new ArrayList<>();
 }
 
