@@ -37,6 +37,17 @@ public class CloudinaryService {
     }
 
     /**
+     * Sube bytes (por ejemplo una firma dibujada en el lienzo) y devuelve la URL segura.
+     */
+    public String uploadBytes(byte[] data, String folder) throws IOException {
+        Map<?, ?> uploadResult = cloudinary.uploader().upload(
+                data,
+                ObjectUtils.asMap("folder", folder, "resource_type", "image")
+        );
+        return uploadResult.get("secure_url").toString();
+    }
+
+    /**
      * Elimina una imagen de Cloudinary usando su public_id
      */
     public void deleteImage(String publicId) throws IOException {

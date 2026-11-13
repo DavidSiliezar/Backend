@@ -30,18 +30,24 @@ Reglas de la base de datos:
 - `Api.Cocesna.Uso.Entity.UsoVehiculoEntity`, `UsoConductorEntity` + `UsoVehiculoRepository`
   (`findByEstado("EN_USO")`, `findFirstByVehiculo_IdVehiculoAndEstado`, `findFirstByConductores_Usuario_IdUsuarioAndEstado`)
 
-## 4. Endpoints que David construirá (para que Eli sepa qué esperar)
+## 4. Endpoints (D1 ya implementado en `feature/fase0`)
+Todos requieren sesión. Roles: Administrador y Técnico de Mantenimiento, salvo donde se indica. Respuestas con el `ApiResponse` de siempre (`success`, `message`, `data`).
+
 | Método y ruta | Qué hace |
 |---|---|
-| `GET /api/sitios` | Lista de sitios activos |
-| `POST /api/sitios` (admin) | Agregar sitio |
-| `GET /api/usos/disponibles` | Vehículos sin uso abierto |
-| `POST /api/usos` | Registrar salida (vehículo, sitio, km, nivel, conductores con iniciales y firma) |
-| `GET /api/usos/activo` | Uso abierto del usuario autenticado (ficha del vehículo) |
-| `PATCH /api/usos/{id}/cerrar` | Registrar llegada (km, nivel, firmas) |
-| `GET /api/usos?vehiculo=&sitio=&desde=&hasta=` | Historial filtrable (lo usará el Excel de Eli) |
+| `GET /api/sitios?soloActivos=true` | Lista de sitios |
+| `POST /api/sitios`, `PUT /api/sitios/{id}`, `DELETE /api/sitios/{id}` | Alta, edición y baja. **Solo Administrador.** No se elimina un sitio con usos (se desactiva) |
+| `GET /api/usos/disponibles` | Vehículos sin uso abierto y que no están en Mantenimiento |
+| `GET /api/usos/activos` | Todos los usos abiertos: conductores en vivo por placa (lista de vehículos y GPS) |
+| `GET /api/usos/activo` | Uso abierto del usuario autenticado; `data = null` si no tiene destino activo |
+| `GET /api/usos/{id}` | Un uso |
+| `GET /api/usos?vehiculo=&sitio=&desde=yyyy-MM-dd&hasta=yyyy-MM-dd` | Historial filtrable (lo usará el Excel de Eli) |
+| `POST /api/usos` | Registrar salida. Cuerpo: `idVehiculo`, `idSitio`, `destinoMision`, `kmSalida`, `nivelCombustible` (`E`, `1/4`, `1/2`, `3/4`, `F`), `observaciones`, `firmaAutorizacionBase64` (opcional), `conductores[]` con `idUsuario`, `iniciales`, `firmaBase64`. El usuario autenticado debe ir en `conductores` (es el principal, con firma) |
+| `PATCH /api/usos/{id}/cerrar` | Registrar llegada. Cuerpo: `kmLlegada`, `nivelCombustible`, `observaciones`, `firmas[]` con `idUsuario` y `firmaBase64`. Lo cierra un conductor del uso o un administrador |
 
-Hasta que David avise "D1 listo", Eli **no depende** de estos endpoints; solo el trabajo E6 (Excel y reportes) los necesita.
+Reglas que aplica el backend: un vehículo solo puede tener un uso abierto; un usuario solo puede estar en un uso abierto a la vez; km de salida no menor al último del vehículo; km de llegada no menor al de salida; al salir el vehículo pasa a "En uso" y al cerrar vuelve a "Operativo" y su kilometraje se actualiza. Las firmas llegan como PNG en base64 y se guardan en Cloudinary (carpeta `cocesna/firmas`). Cada cambio avisa por WebSocket a `/topic/usos` y `/topic/sitios`.
+
+Eli: para E6 (Excel y reportes) usa `GET /api/usos` con sus filtros. No dependas de nada más de aquí.
 
 ## 5. Archivos compartidos (solo tocar de uno en uno, avisando)
 `InterfacesWeb.java`, `sidebar.js`, `menu.js`, `interfacesTrabajador.js`, `api.config.js`, `COCESNA_DESPLIEGUE.sql`.

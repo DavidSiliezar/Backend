@@ -20,6 +20,12 @@ public interface UsoVehiculoRepository extends JpaRepository<UsoVehiculoEntity, 
 
     boolean existsByVehiculo_IdVehiculoAndEstado(Integer idVehiculo, String estado);
 
+    boolean existsBySitio_IdSitio(Integer idSitio);
+
+    /** Historial completo, mas reciente primero (flota chica: el filtrado se hace en el servicio). */
+    @EntityGraph(attributePaths = {"vehiculo", "sitio", "conductores", "conductores.usuario"})
+    List<UsoVehiculoEntity> findAllByOrderByFechaSalidaDesc();
+
     /** Uso abierto de un usuario (para mostrar su ficha de vehiculo en la movil). */
     @EntityGraph(attributePaths = {"vehiculo", "sitio", "conductores", "conductores.usuario"})
     Optional<UsoVehiculoEntity> findFirstByConductores_Usuario_IdUsuarioAndEstado(Integer idUsuario, String estado);
