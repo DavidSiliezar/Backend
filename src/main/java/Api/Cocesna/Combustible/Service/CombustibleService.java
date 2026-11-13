@@ -74,7 +74,7 @@ public class CombustibleService {
         }
         validarMontoEnVales(jsonData.getCosto());
         CombustibleEntity entity = convertirAEntity(jsonData);
-        if (entity.getEstacion() == null || entity.getEstacion().isBlank()) entity.setEstacion(ESTACION_POR_DEFECTO);
+        entity.setEstacion(ESTACION_POR_DEFECTO);
         validarTipoCombustibleVehiculo(entity.getVehiculo(), entity.getTipocombustible());
         if (entity.getFechacarga() == null) {
             entity.setFechacarga(new Date());
@@ -191,7 +191,7 @@ public class CombustibleService {
         entidad.setTipocombustible(dto.getTipocombustible());
         if (dto.getEstado() != null) entidad.setEstado(dto.getEstado());
         entidad.setMotivoRechazo(dto.getMotivoRechazo());
-        entidad.setEstacion(dto.getEstacion());
+        entidad.setEstacion(ESTACION_POR_DEFECTO);
         
         if (foto != null && !foto.isEmpty()) {
             if (entidad.getImagenfacturaPublicId() != null) {
