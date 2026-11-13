@@ -18,13 +18,11 @@ import java.util.Map;
 public class GpsController {
 
     private final GpsClient cliente;
-    private final GpsFlotaService flota;
-    private final org.springframework.messaging.simp.SimpMessagingTemplate mensajes;
+    private final Api.Cocesna.Vehiculo.Repository.VehiculoRepository vehiculoRepo;
 
-    public GpsController(GpsClient cliente, GpsFlotaService flota, org.springframework.messaging.simp.SimpMessagingTemplate mensajes) {
+    public GpsController(GpsClient cliente, Api.Cocesna.Vehiculo.Repository.VehiculoRepository vehiculoRepo) {
         this.cliente = cliente;
-        this.flota = flota;
-        this.mensajes = mensajes;
+        this.vehiculoRepo = vehiculoRepo;
     }
 
     @GetMapping("/estado")
@@ -39,41 +37,12 @@ public class GpsController {
     public ResponseEntity<?> dispositivos() {
         try {
             // Solo se muestran los vehiculos registrados en el sistema (el portal GPS puede traer otros dispositivos).
-            JsonNode datos = flota.dispositivosRegistrados();
+            java.util.List<String> placas = vehiculoRepo.findAll().stream().map(v -> v.getPlaca()).toList();
+            JsonNode datos = GpsFlotaFiltro.filtrar(cliente.obtenerDispositivos(), GpsFlotaFiltro.registradas(placas));
             return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(5)).cachePrivate()).body(datos);
         } catch (GpsClient.GpsException e) {
             HttpStatus estado = cliente.configurado() ? HttpStatus.BAD_GATEWAY : HttpStatus.SERVICE_UNAVAILABLE;
             return ResponseEntity.status(estado).body(Map.of("mensaje", e.getMessage()));
-        }
-    }
-
-    /** Matriculas del GPS que aun no estan registradas como vehiculos (solo Administrador). */
-    @org.springframework.security.access.prepost.PreAuthorize("hasRole('Administrador')")
-    @GetMapping("/flota/pendientes")
-    public ResponseEntity<?> pendientes() {
-        try {
-            return ResponseEntity.ok(Map.of("pendientes", flota.pendientes()));
-        } catch (GpsClient.GpsException e) {
-            return ResponseEntity.status(cliente.configurado() ? HttpStatus.BAD_GATEWAY : HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("mensaje", e.getMessage()));
-        }
-    }
-
-    /** Registra los vehiculos del GPS que faltan, con datos provisionales (solo Administrador). */
-    @org.springframework.security.access.prepost.PreAuthorize("hasRole('Administrador')")
-    @org.springframework.web.bind.annotation.PostMapping("/flota/importar")
-    public ResponseEntity<?> importar() {
-        try {
-            java.util.List<String> creadas = flota.importar();
-            try {
-                mensajes.convertAndSend("/topic/vehiculos", "UPDATE");
-            } catch (Exception ignorada) {
-                // sin tiempo real no pasa nada
-            }
-            return ResponseEntity.ok(Map.of("creados", creadas));
-        } catch (GpsClient.GpsException e) {
-            return ResponseEntity.status(cliente.configurado() ? HttpStatus.BAD_GATEWAY : HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("mensaje", e.getMessage()));
-        } catch (IllegalStateException e) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("mensaje", e.getMessage()));
         }
     }
 
