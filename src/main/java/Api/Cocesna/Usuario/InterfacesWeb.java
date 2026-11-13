@@ -22,7 +22,7 @@ public final class InterfacesWeb {
 
     public static final List<String> DELEGABLES = List.of(
             "inicio", "vehiculos", "gps", "mantenimiento", "combustible",
-            "accidentes", "fallas", "talleres", "solicitudes");
+            "accidentes", "fallas", "talleres", "solicitudes", "reportes");
 
     /** Pantallas que solo puede tener un Administrador. */
     public static final List<String> SOLO_ADMIN = List.of("trabajadores", "sitios");

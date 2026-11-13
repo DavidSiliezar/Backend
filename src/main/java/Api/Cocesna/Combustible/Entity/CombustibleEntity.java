@@ -1,6 +1,5 @@
 package Api.Cocesna.Combustible.Entity;
 
-import Api.Cocesna.Asignacionvehiculo.Entity.AsignacionvehiculoEntity;
 import jakarta.persistence.*;
 import lombok.Data;
 

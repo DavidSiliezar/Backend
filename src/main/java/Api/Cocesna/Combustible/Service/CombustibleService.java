@@ -2,7 +2,6 @@ package Api.Cocesna.Combustible.Service;
 
 import Api.Cocesna.Config.CloudinaryService;
 import org.springframework.web.multipart.MultipartFile;
-import Api.Cocesna.Asignacionvehiculo.Repository.AsignacionvehiculoRepository;
 import Api.Cocesna.Combustible.DTO.CombustibleDTO;
 import Api.Cocesna.Combustible.Entity.CombustibleEntity;
 import Api.Cocesna.Combustible.Repository.CombustibleRepository;
