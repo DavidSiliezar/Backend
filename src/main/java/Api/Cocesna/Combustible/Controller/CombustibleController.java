@@ -95,7 +95,7 @@ public class CombustibleController {
     }
 
     /** El conductor corrige los galones de una de sus cargas; se avisa al administrador y al técnico. */
-    @PreAuthorize("hasRole('Conductor')")
+    @PreAuthorize("hasRole('Técnico de Mantenimiento')")
     @PatchMapping("/{id}/galonaje")
     public ResponseEntity<ApiResponse<CombustibleDTO>> editarGalonaje(
             @PathVariable Integer id,

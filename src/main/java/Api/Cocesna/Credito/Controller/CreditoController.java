@@ -78,7 +78,7 @@ public class CreditoController {
     }
 
     /** Solo lectura: creditos del vehiculo asignado al usuario autenticado (app movil del conductor). */
-    @PreAuthorize("hasAnyRole('Conductor', 'Administrador', 'Técnico de Mantenimiento')")
+    @PreAuthorize("hasAnyRole('Administrador', 'Técnico de Mantenimiento')")
     @GetMapping("/vehiculo-asignado")
     public ResponseEntity<ApiResponse<List<CreditoVehiculoDTO>>> vehiculoAsignado(
             @RequestParam(required = false) String periodo,

@@ -17,7 +17,7 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/api/gasolineras")
-@PreAuthorize("hasAnyRole('Administrador', 'Técnico de Mantenimiento', 'Conductor')")
+@PreAuthorize("hasAnyRole('Administrador', 'Técnico de Mantenimiento')")
 public class GasolineraController {
 
     private final GasolineraService service;

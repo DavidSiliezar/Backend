@@ -70,7 +70,6 @@ public final class InterfacesWeb {
 
     public static boolean puedeEditarCreditos(String nombreRol, String guardadas) {
         if (esAdministrador(nombreRol)) return true;
-        if (nombreRol != null && nombreRol.trim().equalsIgnoreCase("Conductor")) return false;
         return efectivas(nombreRol, guardadas).contains(CREDITOS_EDITAR);
     }
 }

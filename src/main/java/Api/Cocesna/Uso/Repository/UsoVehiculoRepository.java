@@ -1,0 +1,26 @@
+package Api.Cocesna.Uso.Repository;
+
+import Api.Cocesna.Uso.Entity.UsoVehiculoEntity;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface UsoVehiculoRepository extends JpaRepository<UsoVehiculoEntity, Integer> {
+
+    /** Usos abiertos: conductores en vivo por vehiculo (lista de vehiculos y GPS). */
+    @EntityGraph(attributePaths = {"vehiculo", "sitio", "conductores", "conductores.usuario"})
+    List<UsoVehiculoEntity> findByEstado(String estado);
+
+    @EntityGraph(attributePaths = {"vehiculo", "sitio", "conductores", "conductores.usuario"})
+    Optional<UsoVehiculoEntity> findFirstByVehiculo_IdVehiculoAndEstado(Integer idVehiculo, String estado);
+
+    boolean existsByVehiculo_IdVehiculoAndEstado(Integer idVehiculo, String estado);
+
+    /** Uso abierto de un usuario (para mostrar su ficha de vehiculo en la movil). */
+    @EntityGraph(attributePaths = {"vehiculo", "sitio", "conductores", "conductores.usuario"})
+    Optional<UsoVehiculoEntity> findFirstByConductores_Usuario_IdUsuarioAndEstado(Integer idUsuario, String estado);
+}

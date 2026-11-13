@@ -40,7 +40,6 @@ class InterfacesCreditosEditarTest {
         assertFalse(InterfacesWeb.puedeEditarCreditos(TECNICO, null));
         assertFalse(InterfacesWeb.puedeEditarCreditos(TECNICO, "creditos"));
         assertTrue(InterfacesWeb.puedeEditarCreditos(TECNICO, "creditos,creditos_editar"));
-        assertFalse(InterfacesWeb.puedeEditarCreditos("Conductor", "creditos,creditos_editar"));
     }
 
     @Test

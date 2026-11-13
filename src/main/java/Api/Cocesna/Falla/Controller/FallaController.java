@@ -43,7 +43,7 @@ public class FallaController {
     }
 
     /** El conductor reporta una falla de uno de sus vehículos asignados (foto opcional). */
-    @PreAuthorize("hasAnyRole('Conductor', 'Administrador')")
+    @PreAuthorize("hasAnyRole('Administrador', 'Técnico de Mantenimiento')")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<FallaDTO>> crear(
             @Valid @RequestPart("datos") FallaDTO dto,

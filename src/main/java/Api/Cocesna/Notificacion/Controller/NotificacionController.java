@@ -80,7 +80,7 @@ public class NotificacionController {
     }
 
     /** El conductor pide creditos de combustible; se avisa al administrador y al tecnico. Sin minimo de galonaje. */
-    @PreAuthorize("hasRole('Conductor')")
+    @PreAuthorize("hasRole('Técnico de Mantenimiento')")
     @PostMapping("/notificaciones/solicitud-credito")
     public ResponseEntity<ApiResponse<Map<String, Object>>> solicitarCredito(
             @Valid @RequestBody SolicitudCreditoDTO dto, Authentication auth) {

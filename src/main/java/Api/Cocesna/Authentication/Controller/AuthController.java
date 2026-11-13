@@ -90,10 +90,6 @@ public class AuthController {
             boolean esClienteWeb = "web".equalsIgnoreCase(loginDTO.getPlataforma())
                     || "web".equalsIgnoreCase(request.getHeader("X-Client-Platform"));
 
-            if (esClienteWeb && responseDTO.getNombreRol() != null && "Conductor".equalsIgnoreCase(responseDTO.getNombreRol().trim())) {
-                return ResponseEntity.status(403).body(new ApiResponse<>(false, "Acceso no permitido: los conductores únicamente tienen acceso a través de la aplicación móvil.", null));
-            }
-
             String sesionId = sesionService.crear(responseDTO.getIdUsuario(), esClienteWeb ? "web" : "movil", ip, userAgent);
             String token = authService.generateTokenForUser(responseDTO, sesionId);
             responseDTO.setToken(esOrigenDePruebasLocales(request) ? token : null);
@@ -173,12 +169,6 @@ public class AuthController {
             ResponseCookie emptyCookie = construirCookieSesion(request, "", 0);
             response.addHeader("Set-Cookie", emptyCookie.toString());
             return ResponseEntity.status(401).body(new ApiResponse<>(false, "Tu cuenta está desactivada. Contacta al administrador.", null));
-        }
-        boolean esClienteWeb = "web".equalsIgnoreCase(request.getHeader("X-Client-Platform"));
-        if (esClienteWeb && usuario.getRol() != null && "Conductor".equalsIgnoreCase(usuario.getRol().getNombrerol().trim())) {
-            ResponseCookie emptyCookie = construirCookieSesion(request, "", 0);
-            response.addHeader("Set-Cookie", emptyCookie.toString());
-            return ResponseEntity.status(403).body(new ApiResponse<>(false, "Acceso no permitido: los conductores únicamente tienen acceso a través de la aplicación móvil.", null));
         }
 
         AuthResponseDTO responseDTO = new AuthResponseDTO();

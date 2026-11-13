@@ -1,0 +1,17 @@
+package Api.Cocesna.Sitio.Repository;
+
+import Api.Cocesna.Sitio.Entity.SitioEntity;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+
+@Repository
+public interface SitioRepository extends JpaRepository<SitioEntity, Integer> {
+
+    List<SitioEntity> findAllByOrderByNombreAsc();
+
+    List<SitioEntity> findByActivoOrderByNombreAsc(Integer activo);
+
+    boolean existsByNombreIgnoreCase(String nombre);
+}
