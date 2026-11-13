@@ -64,7 +64,7 @@ class MantenimientoRecordatorioTest {
     private TallerEntity taller;
     private PrioridadmantenimientoEntity prioridad;
     private TipomantenimientoEntity tipo;
-    private RolEntity rolConductor;
+    private RolEntity rolTecnico;
 
     @BeforeEach
     void sembrar() {
@@ -88,9 +88,9 @@ class MantenimientoRecordatorioTest {
         vehiculo.setTipo(t);
         em.persist(vehiculo);
 
-        rolConductor = new RolEntity();
-        rolConductor.setNombrerol("Conductor");
-        em.persist(rolConductor);
+        rolTecnico = new RolEntity();
+        rolTecnico.setNombrerol("Técnico de Mantenimiento");
+        em.persist(rolTecnico);
         conductor = usuario("cond@test.com", "C1", "00000000-1", "7000-0001");
         asignar(conductor, "CONDUCTOR_ACTUAL");
 
@@ -120,7 +120,7 @@ class MantenimientoRecordatorioTest {
         u.setTelefono(tel);
         u.setCorreo(correo);
         u.setPasswordhash("x");
-        u.setRol(rolConductor);
+        u.setRol(rolTecnico);
         return em.persist(u);
     }
 

@@ -40,6 +40,8 @@ import java.util.Set;
 @Service
 public class MantenimientoRecordatorioService {
 
+    private static final String ROL_TECNICO = "Técnico de Mantenimiento";
+
     static final ZoneId ZONA = ZoneId.of("America/El_Salvador");
     static final int DIAS_VENCIDO_MAXIMO = 14;
     static final LocalTime HORA_POR_DEFECTO = LocalTime.of(8, 0);
@@ -166,7 +168,7 @@ public class MantenimientoRecordatorioService {
         int enviados = 0;
         for (UsuarioEntity c : destinatarios) {
             String clave = "MANT-" + r.getIdRegistromantenimiento() + "-" + etiqueta + "-" + c.getIdUsuario();
-            String url = esConductor(c) ? "/pages/conductor/vehiculo.html" : "/pages/mantenimiento.html";
+            String url = esTecnico(c) ? "/pages/conductor/vehiculo.html" : "/pages/mantenimiento.html";
             if (notificaciones.notificar(c, tipo, titulo, mensaje, url, clave).isPresent()) enviados++;
         }
         return enviados;
@@ -240,8 +242,8 @@ public class MantenimientoRecordatorioService {
         return r.getHoraProgramada() == null ? "" : r.getHoraProgramada().replace(":", "");
     }
 
-    private static boolean esConductor(UsuarioEntity u) {
-        return u.getRol() != null && "Conductor".equalsIgnoreCase(u.getRol().getNombrerol());
+    private static boolean esTecnico(UsuarioEntity u) {
+        return u.getRol() != null && ROL_TECNICO.equalsIgnoreCase(u.getRol().getNombrerol());
     }
 
     private static boolean esProgramado(RegistromantenimientoEntity r) {

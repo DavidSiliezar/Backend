@@ -1,12 +1,9 @@
 package Api.Cocesna.Registromantenimiento;
 
-import Api.Cocesna.Credito.DTO.CreditoVehiculoDTO;
-import Api.Cocesna.Credito.Service.CreditoService;
 import Api.Cocesna.Detallemantenimiento.Entity.DetallemantenimientoEntity;
 import Api.Cocesna.Detallemantenimiento.Repository.DetallemantenimientoRepository;
 import Api.Cocesna.Estadomantenimiento.Entity.EstadomantenimientoEntity;
 import Api.Cocesna.Estadomantenimiento.Repository.EstadomantenimientoRepository;
-import Api.Cocesna.Exception.CreditoInsuficienteException;
 import Api.Cocesna.Registromantenimiento.DTO.RegistromantenimientoDTO;
 import Api.Cocesna.Registromantenimiento.Entity.RegistromantenimientoEntity;
 import Api.Cocesna.Registromantenimiento.Repository.RegistromantenimientoRepository;
@@ -19,7 +16,6 @@ import Api.Cocesna.Vehiculo.Entity.VehiculoEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -32,9 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -45,7 +39,6 @@ class MantenimientoCompletarServiceTest {
     private EstadomantenimientoRepository estadoRepo;
     private DetallemantenimientoRepository detalleRepo;
     private ServicioRepository servicioRepo;
-    private CreditoService creditoService;
     private MantenimientoCompletarService service;
 
     @BeforeEach
@@ -55,8 +48,7 @@ class MantenimientoCompletarServiceTest {
         estadoRepo = mock(EstadomantenimientoRepository.class);
         detalleRepo = mock(DetallemantenimientoRepository.class);
         servicioRepo = mock(ServicioRepository.class);
-        creditoService = mock(CreditoService.class);
-        service = new MantenimientoCompletarService(repo, registroService, estadoRepo, detalleRepo, servicioRepo, creditoService, mock(UsuarioRepository.class));
+        service = new MantenimientoCompletarService(repo, registroService, estadoRepo, detalleRepo, servicioRepo, mock(UsuarioRepository.class));
 
         EstadomantenimientoEntity completado = new EstadomantenimientoEntity();
         completado.setIdEstadomantenimiento(3);
@@ -84,19 +76,10 @@ class MantenimientoCompletarServiceTest {
         return r;
     }
 
-    private void credito(String monto, String disponible) {
-        CreditoVehiculoDTO fila = new CreditoVehiculoDTO();
-        fila.setPlaca("P85-952");
-        fila.setMonto(new BigDecimal(monto));
-        fila.setDisponible(new BigDecimal(disponible));
-        when(creditoService.creditoMantenimientoDelVehiculo(anyInt(), any())).thenReturn(fila);
-    }
-
     @Test
     void entradaFuturaSeAdelantaAHoyParaNoViolarElTrigger() {
         LocalDate hoy = LocalDate.now();
         RegistromantenimientoEntity r = registro(hoy.plusDays(20), 1);
-        credito("500.00", "500.00");
         when(detalleRepo.listarPorRegistro(10)).thenReturn(new ArrayList<>());
 
         service.completar(10, 120.0, "admin@cocesna.org");
@@ -109,7 +92,6 @@ class MantenimientoCompletarServiceTest {
     @Test
     void creaElDetalleConElCostoCuandoNoExiste() {
         registro(LocalDate.now(), 1);
-        credito("500.00", "500.00");
         when(detalleRepo.listarPorRegistro(10)).thenReturn(new ArrayList<>());
 
         service.completar(10, 120.5, null);
@@ -118,34 +100,18 @@ class MantenimientoCompletarServiceTest {
     }
 
     @Test
-    void rechazaCostoMayorAlCreditoDisponible() {
+    void completaConCualquierCostoPositivoSinLimiteDeCredito() {
         registro(LocalDate.now(), 1);
-        credito("100.00", "40.00");
         when(detalleRepo.listarPorRegistro(10)).thenReturn(new ArrayList<>());
 
-        CreditoInsuficienteException ex = assertThrows(CreditoInsuficienteException.class, () -> service.completar(10, 75.0, null));
-
-        assertTrue(ex.getMessage().contains("Créditos"));
-        assertEquals(new BigDecimal("40.00"), ex.getDisponible());
-        verify(repo, never()).save(any());
-        verify(detalleRepo, never()).save(any());
-    }
-
-    @Test
-    void permiteCostoIgualAlDisponible() {
-        registro(LocalDate.now(), 1);
-        credito("100.00", "75.00");
-        when(detalleRepo.listarPorRegistro(10)).thenReturn(new ArrayList<>());
-
-        service.completar(10, 75.0, null);
+        service.completar(10, 99999.0, null);
 
         verify(repo).save(any());
     }
 
     @Test
-    void elCostoYaRegistradoEnElMesNoSeCuentaDosVeces() {
+    void actualizaElDetalleExistenteConElCostoIndicado() {
         registro(LocalDate.now(), 1);
-        credito("100.00", "10.00");
         DetallemantenimientoEntity previo = new DetallemantenimientoEntity();
         previo.setIdDetallemantenimiento(1);
         previo.setCosto(60.0);
@@ -155,28 +121,6 @@ class MantenimientoCompletarServiceTest {
         service.completar(10, 70.0, null);
 
         assertEquals(70.0, previo.getCosto());
-    }
-
-    @Test
-    void sinCreditoAsignadoRechazaCualquierCostoPositivo() {
-        registro(LocalDate.now(), 1);
-        credito("0.00", "0.00");
-        when(detalleRepo.listarPorRegistro(10)).thenReturn(new ArrayList<>());
-
-        CreditoInsuficienteException ex = assertThrows(CreditoInsuficienteException.class, () -> service.completar(10, 1.0, null));
-
-        assertTrue(ex.getMessage().contains("no tiene crédito"));
-    }
-
-    @Test
-    void costoCeroSeCompletaSinConsultarCredito() {
-        registro(LocalDate.now(), 1);
-        when(detalleRepo.listarPorRegistro(10)).thenReturn(new ArrayList<>());
-
-        service.completar(10, 0.0, null);
-
-        verify(creditoService, never()).creditoMantenimientoDelVehiculo(anyInt(), any());
-        verify(repo).save(any());
     }
 
     @Test

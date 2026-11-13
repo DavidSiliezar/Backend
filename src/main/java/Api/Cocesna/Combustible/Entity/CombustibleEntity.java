@@ -42,10 +42,6 @@ public class CombustibleEntity {
     private String estacion;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "FK_GASOLINERA")
-    private Api.Cocesna.Gasolinera.Entity.GasolineraEntity gasolinera;
-
-    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "FK_VEHICULO", nullable = false)
     private Api.Cocesna.Vehiculo.Entity.VehiculoEntity vehiculo;
 

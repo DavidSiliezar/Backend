@@ -7,11 +7,9 @@ import Api.Cocesna.Usuario.Repository.UsuarioRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.*;
 
-/** Lee y guarda los ajustes de los recordatorios (mantenimiento programado y mínimo de crédito de combustible). */
+/** Lee y guarda los ajustes de los recordatorios (mantenimiento programado). */
 @Service
 @Transactional(readOnly = true)
 public class RecordatorioConfigService {
@@ -22,13 +20,6 @@ public class RecordatorioConfigService {
     public static final String TODAS = "TODAS";
 
     static final String K_MANT_AVISOS = "MANT_AVISOS";
-    static final String K_CRED_ACTIVO = "CRED_MIN_ACTIVO";
-    static final String K_CRED_MONTO = "CRED_MIN_MONTO";
-    static final String K_CRED_PORCENTAJE = "CRED_MIN_PORCENTAJE";
-
-    public static final BigDecimal MONTO_MAXIMO = new BigDecimal("99999.99");
-    static final BigDecimal MONTO_POR_DEFECTO = new BigDecimal("20.00");
-    static final int PORCENTAJE_POR_DEFECTO = 20;
 
     private final ConfigRecordatorioRepository repo;
     private final UsuarioRepository usuarioRepo;
@@ -46,9 +37,6 @@ public class RecordatorioConfigService {
 
         RecordatorioConfigDTO dto = new RecordatorioConfigDTO();
         dto.setMantenimientoAvisos(interpretarAvisos(v.get(K_MANT_AVISOS), AVISOS_MANTENIMIENTO));
-        dto.setCreditoMinimoActivo(!"0".equals(v.get(K_CRED_ACTIVO)));
-        dto.setCreditoMinimoMonto(leerMonto(v.get(K_CRED_MONTO), MONTO_POR_DEFECTO));
-        dto.setCreditoMinimoPorcentaje(leerEntero(v.get(K_CRED_PORCENTAJE), PORCENTAJE_POR_DEFECTO));
         return dto;
     }
 
@@ -63,21 +51,6 @@ public class RecordatorioConfigService {
             String csv = normalizarAvisosDeMantenimiento(String.join(",", dto.getMantenimientoAvisos().isEmpty()
                     ? List.of(NINGUNO) : dto.getMantenimientoAvisos()));
             guardarValor(K_MANT_AVISOS, csv == null ? NINGUNO : csv, idUsuario);
-        }
-        if (dto.getCreditoMinimoActivo() != null) {
-            guardarValor(K_CRED_ACTIVO, dto.getCreditoMinimoActivo() ? "1" : "0", idUsuario);
-        }
-        if (dto.getCreditoMinimoMonto() != null) {
-            BigDecimal m = dto.getCreditoMinimoMonto().setScale(2, RoundingMode.HALF_UP);
-            if (m.signum() < 0 || m.compareTo(MONTO_MAXIMO) > 0) {
-                throw new IllegalArgumentException("El monto mínimo debe estar entre $0.00 y $99,999.99");
-            }
-            guardarValor(K_CRED_MONTO, m.toPlainString(), idUsuario);
-        }
-        if (dto.getCreditoMinimoPorcentaje() != null) {
-            int p = dto.getCreditoMinimoPorcentaje();
-            if (p < 0 || p > 100) throw new IllegalArgumentException("El porcentaje mínimo debe estar entre 0 y 100");
-            guardarValor(K_CRED_PORCENTAJE, String.valueOf(p), idUsuario);
         }
         return obtener();
     }
@@ -127,21 +100,5 @@ public class RecordatorioConfigService {
         if (n == null) return porDefecto;
         if (NINGUNO.equals(n)) return List.of();
         return List.of(n.split(","));
-    }
-
-    private static BigDecimal leerMonto(String v, BigDecimal porDefecto) {
-        try {
-            return v == null ? porDefecto : new BigDecimal(v).setScale(2, RoundingMode.HALF_UP);
-        } catch (NumberFormatException e) {
-            return porDefecto;
-        }
-    }
-
-    private static int leerEntero(String v, int porDefecto) {
-        try {
-            return v == null ? porDefecto : Integer.parseInt(v.trim());
-        } catch (NumberFormatException e) {
-            return porDefecto;
-        }
     }
 }
