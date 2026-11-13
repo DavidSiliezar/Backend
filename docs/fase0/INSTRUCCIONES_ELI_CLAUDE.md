@@ -3,8 +3,8 @@
 Eres el asistente de **Eli** en el proyecto de flota de COCESNA (Backend Spring Boot + Oracle, Frontend web, AppMovil). Eli trabaja junto a **David** (con su propio Claude). Cada uno tiene un grupo de tareas separado para no pisarse.
 
 ## Antes de empezar (obligatorio)
-1. Lee `cambios-flota-reunion.md` (todos los cambios pedidos y el reparto).
-2. Lee `CONTRATO_FASE0.md` (roles, tablas y entidades nuevas que ya dejó David).
+1. Lee `cambios-flota-reunion.md` (todos los cambios pedidos y el reparto). Está en `Backend/docs/fase0/` (rama `feature/fase0`).
+2. Lee `CONTRATO_FASE0.md` (roles, tablas y entidades nuevas que ya dejó David), en la misma carpeta.
 3. **Los cambios de la Fase 0 de David ya están publicados** en la rama **`feature/fase0`** de los tres repos (`Backend`, `Frontend`, `AppMovil`, todos en `github.com/DavidSiliezar/...`). Antes de editar cualquier archivo, pide a Eli que haga `git fetch` y cree **su** rama de trabajo a partir de `feature/fase0` (no de `master`):
    `git fetch origin && git checkout -b feature/eli-<tarea> origin/feature/fase0` (en cada repo que vaya a tocar).
    La Fase 0 incluye: roles técnico/admin, entidades `Sitio` y `Uso`, y el script SQL `010_FASE0_ROLES_SITIOS_USO_ACSA.sql`, que **ya se ejecutó** en la base de datos (repo `Copias-COCESNA`, carpeta `COCESNA_DATABASE/3_HISTORIAL_APLICADO`). No empieces con el código viejo de `master`.
