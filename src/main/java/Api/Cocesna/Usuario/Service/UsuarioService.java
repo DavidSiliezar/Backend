@@ -247,7 +247,7 @@ public class UsuarioService {
         }
 
         if (dto.getFkRol() != null) {
-            entidad.setRol(rolRepo.getReferenceById(dto.getFkRol()));
+            cambiarRol(entidad, dto.getFkRol());
         }
 
         if (foto != null && !foto.isEmpty()) {
@@ -272,6 +272,19 @@ public class UsuarioService {
         return convertirADTO(repo.save(entidad));
     }
 
+
+    /**
+     * Cambia el rol. Si pasa a Administrador queda con acceso total (la lista de interfaces era de tecnico);
+     * si deja de serlo, se limpia para que reciba las del tecnico por defecto.
+     */
+    private void cambiarRol(UsuarioEntity entidad, Integer fkRol) {
+        String anterior = entidad.getRol() == null ? null : entidad.getRol().getNombrerol();
+        entidad.setRol(rolRepo.getReferenceById(fkRol));
+        String nuevo = rolRepo.findById(fkRol).map(r -> r.getNombrerol()).orElse(null);
+        if (InterfacesWeb.esAdministrador(nuevo) != InterfacesWeb.esAdministrador(anterior)) {
+            entidad.setInterfaces(null);
+        }
+    }
     private void aplicarInterfaces(UsuarioEntity entidad, java.util.List<String> claves) {
         String rol = null;
         if (entidad.getRol() != null) {
@@ -281,7 +294,8 @@ public class UsuarioService {
             }
         }
         if (InterfacesWeb.esAdministrador(rol)) {
-            entidad.setInterfaces(null);
+            // null = acceso total; si otro administrador lo restringe se guarda su lista (con lectura/edicion)
+            entidad.setInterfaces(InterfacesWeb.serializar(InterfacesWeb.validarAdministrador(claves)));
             return;
         }
         entidad.setInterfaces(InterfacesWeb.serializar(InterfacesWeb.validar(claves)));
@@ -378,7 +392,7 @@ public class UsuarioService {
         }
         if (campos.containsKey("fkRol") && campos.get("fkRol") != null) {
             Integer fkRol = Integer.valueOf(campos.get("fkRol").toString());
-            entidad.setRol(rolRepo.getReferenceById(fkRol));
+            cambiarRol(entidad, fkRol);
         }
 
         UsuarioEntity datosGuardados = repo.save(entidad);

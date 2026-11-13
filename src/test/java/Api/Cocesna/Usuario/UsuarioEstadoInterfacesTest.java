@@ -139,14 +139,47 @@ class UsuarioEstadoInterfacesTest {
     }
 
     @Test
-    @DisplayName("El administrador siempre tiene todas las interfaces")
-    void adminTodas() {
+    @DisplayName("Un administrador sin lista tiene acceso total; una lista completa equivale a acceso total")
+    void adminAccesoTotal() {
         UsuarioEntity u = usuario(1, "admin@x.com", "Administrador");
         when(repo.findById(1)).thenReturn(Optional.of(u));
         when(repo.save(any(UsuarioEntity.class))).thenAnswer(i -> i.getArgument(0));
-        UsuarioDTO dto = service.actualizarInterfaces(1, List.of("inicio"));
-        assertEquals(InterfacesWeb.TODAS, dto.getInterfaces());
+
+        UsuarioDTO dto = service.actualizarInterfaces(1, null);
         assertNull(u.getInterfaces());
+        assertTrue(dto.getInterfaces().containsAll(InterfacesWeb.TODAS));
+        assertTrue(dto.getInterfaces().contains(InterfacesWeb.TRABAJADORES_EDITAR));
+        assertTrue(dto.getInterfaces().contains(InterfacesWeb.SOLICITUDES_EDITAR));
+
+        service.actualizarInterfaces(1, dto.getInterfaces());
+        assertNull(u.getInterfaces(), "todas las pantallas y los dos permisos = acceso total");
+    }
+
+    @Test
+    @DisplayName("A un administrador se le puede restringir: ve solo sus pantallas, en lectura o editable")
+    void adminRestringido() {
+        UsuarioEntity u = usuario(1, "admin2@x.com", "Administrador");
+        when(repo.findById(1)).thenReturn(Optional.of(u));
+        when(repo.save(any(UsuarioEntity.class))).thenAnswer(i -> i.getArgument(0));
+
+        UsuarioDTO dto = service.actualizarInterfaces(1, List.of("vehiculos", "trabajadores"));
+
+        assertEquals(List.of("vehiculos", "trabajadores", "inicio"), dto.getInterfaces());
+        assertFalse(InterfacesWeb.puedeEditarTrabajadores("Administrador", u.getInterfaces()), "Trabajadores en lectura");
+        assertFalse(InterfacesWeb.puedeEditarSolicitudes("Administrador", u.getInterfaces()));
+
+        service.actualizarInterfaces(1, List.of("vehiculos", "trabajadores", "trabajadores_editar", "solicitudes_editar"));
+        assertTrue(InterfacesWeb.puedeEditarTrabajadores("Administrador", u.getInterfaces()), "Trabajadores editable");
+        assertFalse(InterfacesWeb.puedeEditarSolicitudes("Administrador", u.getInterfaces()), "sin Solicitudes no hay edicion de vales");
+    }
+
+    @Test
+    @DisplayName("Un técnico no puede recibir pantallas ni permisos de administrador")
+    void tecnicoSinPantallasDeAdmin() {
+        assertThrows(IllegalArgumentException.class, () -> InterfacesWeb.validar(List.of("trabajadores")));
+        assertThrows(IllegalArgumentException.class, () -> InterfacesWeb.validar(List.of("trabajadores_editar")));
+        assertFalse(InterfacesWeb.efectivas("Técnico de Mantenimiento", "vehiculos,trabajadores,trabajadores_editar").contains("trabajadores"));
+        assertFalse(InterfacesWeb.puedeEditarTrabajadores("Técnico de Mantenimiento", null));
     }
 
     @Test

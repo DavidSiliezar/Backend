@@ -73,7 +73,7 @@ public class ValeController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.mias(auth.getName())));
     }
 
-    @PreAuthorize("hasRole('Administrador') or @permisosVales.puedeEditar(authentication)")
+    @PreAuthorize("@permisosVales.puedeEditar(authentication)")
     @PutMapping("/{id}/aprobar")
     public ResponseEntity<ApiResponse<SolicitudValeVistaDTO>> aprobar(@PathVariable Integer id,
                                                                       @Valid @RequestBody ResolverValeDTO body,
@@ -83,7 +83,7 @@ public class ValeController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Solicitud aprobada y vale firmado", dto));
     }
 
-    @PreAuthorize("hasRole('Administrador') or @permisosVales.puedeEditar(authentication)")
+    @PreAuthorize("@permisosVales.puedeEditar(authentication)")
     @PutMapping("/{id}/rechazar")
     public ResponseEntity<ApiResponse<SolicitudValeVistaDTO>> rechazar(@PathVariable Integer id,
                                                                        @Valid @RequestBody(required = false) ResolverValeDTO body,
@@ -93,7 +93,7 @@ public class ValeController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Solicitud rechazada", dto));
     }
 
-    @PreAuthorize("hasRole('Administrador') or @permisosVales.puedeEditar(authentication)")
+    @PreAuthorize("@permisosVales.puedeEditar(authentication)")
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> eliminar(@PathVariable Integer id) {
         service.eliminar(id);

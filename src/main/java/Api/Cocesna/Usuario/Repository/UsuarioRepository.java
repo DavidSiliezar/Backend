@@ -37,4 +37,7 @@ public interface UsuarioRepository extends JpaRepository<UsuarioEntity, Integer>
     boolean existsByCorreoAndActivo(String correo, Integer activo);
 
     long countByRol_NombrerolIgnoreCaseAndActivo(String nombrerol, Integer activo);
+
+    /** Administradores activos sin lista de interfaces guardada = acceso total. */
+    long countByRol_NombrerolIgnoreCaseAndActivoAndInterfacesIsNull(String nombrerol, Integer activo);
 }

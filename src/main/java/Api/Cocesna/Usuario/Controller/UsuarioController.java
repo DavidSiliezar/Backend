@@ -27,11 +27,14 @@ public class UsuarioController {
         this.messagingTemplate = messagingTemplate;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private Api.Cocesna.Usuario.PermisosTrabajadores permisos;
+
     private void notifyClients() {
         messagingTemplate.convertAndSend("/topic/usuarios", "UPDATE");
     }
 
-    @PreAuthorize("hasRole('Administrador')")
+    @PreAuthorize("@permisosTrabajadores.puedeEditar(authentication)")
     @PostMapping(consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<UsuarioDTO>> crear(@Valid @RequestPart("datos") UsuarioDTO json, @RequestPart(value = "foto", required = false) org.springframework.web.multipart.MultipartFile foto) throws java.io.IOException {
         UsuarioDTO objDTO = service.insertarDatos(json, foto);
@@ -71,11 +74,13 @@ public class UsuarioController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato encontrado", lista));
     }
 
-    @PreAuthorize("hasRole('Administrador')")
+    @PreAuthorize("@permisosTrabajadores.puedeEditar(authentication)")
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> eliminar(
             @PathVariable Integer id,
-            @RequestParam(value = "claveAdmin", required = false) String claveAdmin) {
+            @RequestParam(value = "claveAdmin", required = false) String claveAdmin,
+            org.springframework.security.core.Authentication authentication) {
+        permisos.exigirBaja(authentication.getName(), id, "eliminar");
         service.eliminarInfo(id, claveAdmin);
         notifyClients();
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato con ID " + id + " eliminado exitosamente", null));
@@ -83,20 +88,23 @@ public class UsuarioController {
 
     @PreAuthorize("isAuthenticated()")
     @PutMapping(value = "/{id}", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponse<UsuarioDTO>> actualizar(@PathVariable Integer id, @Valid @RequestPart("datos") UsuarioDTO dto, @RequestPart(value = "foto", required = false) org.springframework.web.multipart.MultipartFile foto) throws java.io.IOException {
+    public ResponseEntity<ApiResponse<UsuarioDTO>> actualizar(@PathVariable Integer id, @Valid @RequestPart("datos") UsuarioDTO dto, @RequestPart(value = "foto", required = false) org.springframework.web.multipart.MultipartFile foto, org.springframework.security.core.Authentication authentication) throws java.io.IOException {
+        permisos.exigirEdicion(authentication.getName(), id, dto.getFkRol());
         UsuarioDTO objdto = service.actualizarInfo(id, dto, foto);
         notifyClients();
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", objdto));
     }
 
     /** Desactiva o reactiva una cuenta sin borrarla (queda el historial del trabajador). Solo Administrador. */
-    @PreAuthorize("hasRole('Administrador')")
+    @PreAuthorize("@permisosTrabajadores.puedeEditar(authentication)")
     @PatchMapping("/{id}/estado")
     public ResponseEntity<ApiResponse<UsuarioDTO>> cambiarEstado(
             @PathVariable Integer id,
             @RequestBody Map<String, Object> body,
             org.springframework.security.core.Authentication authentication) {
         Object valor = body.get("activo");
+        boolean quiereActivar = valor instanceof Boolean b0 ? b0 : valor != null && Boolean.parseBoolean(valor.toString());
+        if (valor != null && !quiereActivar) permisos.exigirBaja(authentication.getName(), id, "desactivar");
         if (valor == null) throw new IllegalArgumentException("El campo 'activo' es obligatorio");
         boolean activo = valor instanceof Boolean b ? b : Boolean.parseBoolean(valor.toString());
         Object motivo = body.get("motivo");
@@ -106,11 +114,13 @@ public class UsuarioController {
     }
 
     /** Define qué pantallas del panel web puede ver el trabajador. Solo Administrador. */
-    @PreAuthorize("hasRole('Administrador')")
+    @PreAuthorize("@permisosTrabajadores.puedeEditar(authentication)")
     @PutMapping("/{id}/interfaces")
     public ResponseEntity<ApiResponse<UsuarioDTO>> actualizarInterfaces(
             @PathVariable Integer id,
-            @RequestBody Map<String, List<String>> body) {
+            @RequestBody Map<String, List<String>> body,
+            org.springframework.security.core.Authentication authentication) {
+        permisos.exigirCambioDePermisos(authentication.getName(), id, body.get("interfaces"));
         UsuarioDTO dto = service.actualizarInterfaces(id, body.get("interfaces"));
         notifyClients();
         return ResponseEntity.ok(new ApiResponse<>(true, "Interfaces actualizadas", dto));
@@ -118,7 +128,8 @@ public class UsuarioController {
 
     @PreAuthorize("isAuthenticated()")
     @PostMapping(value = "/{id}/foto", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponse<UsuarioDTO>> actualizarFoto(@PathVariable Integer id, @RequestPart("foto") org.springframework.web.multipart.MultipartFile foto) throws java.io.IOException {
+    public ResponseEntity<ApiResponse<UsuarioDTO>> actualizarFoto(@PathVariable Integer id, @RequestPart("foto") org.springframework.web.multipart.MultipartFile foto, org.springframework.security.core.Authentication authentication) throws java.io.IOException {
+        permisos.exigirEdicion(authentication.getName(), id);
         UsuarioDTO objdto = service.actualizarFoto(id, foto);
         notifyClients();
         return ResponseEntity.ok(new ApiResponse<>(true, "Foto actualizada exitosamente", objdto));
@@ -126,7 +137,9 @@ public class UsuarioController {
 
     @PreAuthorize("isAuthenticated()")
     @PatchMapping("/{id}")
-    public ResponseEntity<ApiResponse<UsuarioDTO>> actualizarParcial(@PathVariable Integer id, @RequestBody Map<String, Object> campos) {
+    public ResponseEntity<ApiResponse<UsuarioDTO>> actualizarParcial(@PathVariable Integer id, @RequestBody Map<String, Object> campos, org.springframework.security.core.Authentication authentication) {
+        Integer nuevoRol = campos.get("fkRol") == null ? null : Integer.valueOf(campos.get("fkRol").toString());
+        permisos.exigirEdicion(authentication.getName(), id, nuevoRol);
         UsuarioDTO objdto = service.actualizarParcial(id, campos);
         notifyClients();
         return ResponseEntity.ok(new ApiResponse<>(true, "Actualización parcial completada", objdto));
