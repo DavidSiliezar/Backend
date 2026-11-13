@@ -30,20 +30,8 @@ public class CombustibleController {
         this.messagingTemplate = messagingTemplate;
     }
 
-    private Api.Cocesna.Notificacion.Service.CreditoMinimoService creditoMinimo;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setCreditoMinimo(Api.Cocesna.Notificacion.Service.CreditoMinimoService creditoMinimo) {
-        this.creditoMinimo = creditoMinimo;
-    }
-
     private void notifyClients() {
         messagingTemplate.convertAndSend("/topic/combustible", "UPDATE");
-    }
-
-    /** Tras registrar una carga se revisa si el crédito de combustible de la unidad llegó al mínimo (nunca falla). */
-    private void revisarCreditoMinimo() {
-        if (creditoMinimo != null) creditoMinimo.revisarMesActualSinFallar();
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -53,7 +41,6 @@ public class CombustibleController {
         log.info("Nuevo registro de combustible ingresado {}", objDTO);
         ApiResponse<CombustibleDTO> respuesta = new ApiResponse<>(true, "Dato ingresado exitosamente", objDTO);
         notifyClients();
-        revisarCreditoMinimo();
         return ResponseEntity.ok(respuesta);
     }
 

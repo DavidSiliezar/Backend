@@ -15,9 +15,10 @@ public final class InterfacesWeb {
 
     public static final List<String> DELEGABLES = List.of(
             "inicio", "vehiculos", "gps", "mantenimiento", "combustible",
-            "accidentes", "fallas", "creditos", "gasolineras", "talleres", "solicitudes");
+            "accidentes", "fallas", "talleres", "solicitudes");
 
-    public static final String CREDITOS_EDITAR = "creditos_editar";
+    /** Permiso extra de "solicitudes": aprobar, rechazar y eliminar solicitudes de vales. */
+    public static final String SOLICITUDES_EDITAR = "solicitudes_editar";
 
     public static final List<String> TODAS;
     static {
@@ -39,12 +40,12 @@ public final class InterfacesWeb {
         for (String c : claves) {
             if (c == null || c.isBlank()) continue;
             String k = c.trim().toLowerCase();
-            if (!DELEGABLES.contains(k) && !CREDITOS_EDITAR.equals(k)) {
+            if (!DELEGABLES.contains(k) && !SOLICITUDES_EDITAR.equals(k)) {
                 throw new IllegalArgumentException("Interfaz no válida: " + c);
             }
             limpias.add(k);
         }
-        if (!limpias.contains("creditos")) limpias.remove(CREDITOS_EDITAR);
+        if (!limpias.contains("solicitudes")) limpias.remove(SOLICITUDES_EDITAR);
         // "inicio" siempre disponible: es la pantalla de aterrizaje tras iniciar sesion.
         limpias.add("inicio");
         return new ArrayList<>(limpias);
@@ -61,15 +62,15 @@ public final class InterfacesWeb {
         List<String> lista = new ArrayList<>();
         for (String k : Arrays.asList(guardadas.split(","))) {
             String t = k.trim().toLowerCase();
-            if ((DELEGABLES.contains(t) || CREDITOS_EDITAR.equals(t)) && !lista.contains(t)) lista.add(t);
+            if ((DELEGABLES.contains(t) || SOLICITUDES_EDITAR.equals(t)) && !lista.contains(t)) lista.add(t);
         }
-        if (!lista.contains("creditos")) lista.remove(CREDITOS_EDITAR);
+        if (!lista.contains("solicitudes")) lista.remove(SOLICITUDES_EDITAR);
         if (!lista.contains("inicio")) lista.add(0, "inicio");
         return lista;
     }
 
-    public static boolean puedeEditarCreditos(String nombreRol, String guardadas) {
+    public static boolean puedeEditarSolicitudes(String nombreRol, String guardadas) {
         if (esAdministrador(nombreRol)) return true;
-        return efectivas(nombreRol, guardadas).contains(CREDITOS_EDITAR);
+        return efectivas(nombreRol, guardadas).contains(SOLICITUDES_EDITAR);
     }
 }

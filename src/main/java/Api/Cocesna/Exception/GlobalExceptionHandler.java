@@ -64,16 +64,6 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
     }
 
-    @ExceptionHandler(CreditoInsuficienteException.class)
-    public ResponseEntity<ApiResponse<Object>> handleCreditoInsuficiente(CreditoInsuficienteException ex) {
-        java.util.Map<String, Object> datos = new java.util.LinkedHashMap<>();
-        datos.put("codigo", "CREDITO_INSUFICIENTE");
-        datos.put("disponible", ex.getDisponible());
-        datos.put("monto", ex.getMonto());
-        datos.put("periodo", ex.getPeriodo());
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiResponse<>(false, ex.getMessage(), datos));
-    }
-
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResponse<Object>> handleIllegalArgumentException(IllegalArgumentException ex) {
         log.error("Argumento inválido: ", ex);

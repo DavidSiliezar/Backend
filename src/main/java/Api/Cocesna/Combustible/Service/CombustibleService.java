@@ -28,9 +28,6 @@ public class CombustibleService {
     private final CloudinaryService cloudinaryService;
     private final Api.Cocesna.Notificacion.Service.NotificacionService notificacionService;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private Api.Cocesna.Gasolinera.Repository.GasolineraRepository gasolineraRepo;
-
     public CombustibleService(CombustibleRepository repo,
                               Api.Cocesna.Vehiculo.Repository.VehiculoRepository vehiculoRepo,
                               Api.Cocesna.Usuario.Repository.UsuarioRepository usuarioRepo,
@@ -100,16 +97,6 @@ public class CombustibleService {
         objDTO.setMotivoRechazo(entitySave.getMotivoRechazo());
         objDTO.setEstacion(entitySave.getEstacion());
         try {
-            if (entitySave.getGasolinera() != null) {
-                objDTO.setFkGasolinera(entitySave.getGasolinera().getIdGasolinera());
-                if (objDTO.getEstacion() == null || objDTO.getEstacion().isBlank()) {
-                    objDTO.setEstacion(entitySave.getGasolinera().getNombre());
-                }
-            }
-        } catch (Exception e) {
-            log.warn("No se pudo cargar la gasolinera del combustible ID {}: {}", entitySave.getIdCombustible(), e.getMessage());
-        }
-        try {
             if (entitySave.getVehiculo() != null) {
                 objDTO.setFkVehiculo(entitySave.getVehiculo().getIdVehiculo());
                 objDTO.setPlacaVehiculo(entitySave.getVehiculo().getPlaca());
@@ -131,15 +118,6 @@ public class CombustibleService {
         return objDTO;
     }
 
-    /** Enlaza la carga con una gasolinera del catalogo y deja "estacion" con su nombre. */
-    private void aplicarGasolinera(CombustibleEntity entidad, CombustibleDTO dto) {
-        if (gasolineraRepo == null || dto.getFkGasolinera() == null) return;
-        Api.Cocesna.Gasolinera.Entity.GasolineraEntity g = gasolineraRepo.findById(dto.getFkGasolinera())
-                .orElseThrow(() -> new ResourceNotFoundException("Gasolinera no encontrada con ID: " + dto.getFkGasolinera()));
-        entidad.setGasolinera(g);
-        entidad.setEstacion(g.getNombre());
-    }
-
     public CombustibleEntity convertirAEntity(@Valid CombustibleDTO jsonData) {
         if (jsonData == null) throw new IllegalArgumentException("El dato proporcionado no puede ser nulo");
         CombustibleEntity objEntity = new CombustibleEntity();
@@ -150,7 +128,6 @@ public class CombustibleService {
         objEntity.setEstado(jsonData.getEstado() != null ? jsonData.getEstado() : "Aprobado");
         objEntity.setMotivoRechazo(jsonData.getMotivoRechazo());
         objEntity.setEstacion(jsonData.getEstacion());
-        aplicarGasolinera(objEntity, jsonData);
 
         if (jsonData.getFkVehiculo() != null) {
             objEntity.setVehiculo(vehiculoRepo.getReferenceById(jsonData.getFkVehiculo()));
@@ -203,7 +180,6 @@ public class CombustibleService {
         if (dto.getEstado() != null) entidad.setEstado(dto.getEstado());
         entidad.setMotivoRechazo(dto.getMotivoRechazo());
         entidad.setEstacion(dto.getEstacion());
-        aplicarGasolinera(entidad, dto);
         
         if (foto != null && !foto.isEmpty()) {
             if (entidad.getImagenfacturaPublicId() != null) {

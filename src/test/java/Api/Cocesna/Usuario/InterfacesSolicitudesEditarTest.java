@@ -1,6 +1,6 @@
 package Api.Cocesna.Usuario;
 
-import Api.Cocesna.Credito.PermisosCreditos;
+import Api.Cocesna.Vale.PermisosVales;
 import Api.Cocesna.Rol.Entity.RolEntity;
 import Api.Cocesna.Usuario.Entity.UsuarioEntity;
 import Api.Cocesna.Usuario.Repository.UsuarioRepository;
@@ -15,50 +15,50 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class InterfacesCreditosEditarTest {
+class InterfacesSolicitudesEditarTest {
 
     private static final String TECNICO = "Técnico de Mantenimiento";
 
     @Test
-    void validarConservaElPermisoDeEdicionSoloSiCreditosEstaHabilitado() {
-        assertEquals(List.of("creditos", "creditos_editar", "inicio"),
-                InterfacesWeb.validar(List.of("creditos", "creditos_editar")));
+    void validarConservaElPermisoDeEdicionSoloSiSolicitudesEstaHabilitado() {
+        assertEquals(List.of("solicitudes", "solicitudes_editar", "inicio"),
+                InterfacesWeb.validar(List.of("solicitudes", "solicitudes_editar")));
         assertEquals(List.of("mantenimiento", "inicio"),
-                InterfacesWeb.validar(List.of("mantenimiento", "creditos_editar")));
+                InterfacesWeb.validar(List.of("mantenimiento", "solicitudes_editar")));
     }
 
     @Test
-    void efectivasNoDaEdicionPorDefectoNiSinCreditos() {
-        assertFalse(InterfacesWeb.efectivas(TECNICO, null).contains("creditos_editar"));
-        assertFalse(InterfacesWeb.efectivas(TECNICO, "gps,creditos_editar").contains("creditos_editar"));
-        assertTrue(InterfacesWeb.efectivas(TECNICO, "creditos,creditos_editar").contains("creditos_editar"));
+    void efectivasNoDaEdicionPorDefectoNiSinSolicitudes() {
+        assertFalse(InterfacesWeb.efectivas(TECNICO, null).contains("solicitudes_editar"));
+        assertFalse(InterfacesWeb.efectivas(TECNICO, "gps,solicitudes_editar").contains("solicitudes_editar"));
+        assertTrue(InterfacesWeb.efectivas(TECNICO, "solicitudes,solicitudes_editar").contains("solicitudes_editar"));
     }
 
     @Test
     void soloAdministradorOTecnicoConPermisoPuedenEditar() {
-        assertTrue(InterfacesWeb.puedeEditarCreditos("Administrador", null));
-        assertFalse(InterfacesWeb.puedeEditarCreditos(TECNICO, null));
-        assertFalse(InterfacesWeb.puedeEditarCreditos(TECNICO, "creditos"));
-        assertTrue(InterfacesWeb.puedeEditarCreditos(TECNICO, "creditos,creditos_editar"));
+        assertTrue(InterfacesWeb.puedeEditarSolicitudes("Administrador", null));
+        assertFalse(InterfacesWeb.puedeEditarSolicitudes(TECNICO, null));
+        assertFalse(InterfacesWeb.puedeEditarSolicitudes(TECNICO, "solicitudes"));
+        assertTrue(InterfacesWeb.puedeEditarSolicitudes(TECNICO, "solicitudes,solicitudes_editar"));
     }
 
     @Test
-    void permisosCreditosConsultaAlUsuarioAutenticado() {
+    void permisosValesConsultaAlUsuarioAutenticado() {
         UsuarioRepository repo = Mockito.mock(UsuarioRepository.class);
-        PermisosCreditos permisos = new PermisosCreditos(repo);
+        PermisosVales permisos = new PermisosVales(repo);
         UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken("tec@x.com", null);
 
         assertFalse(permisos.puedeEditar(null));
         Mockito.when(repo.findByCorreoIgnoreCase("tec@x.com")).thenReturn(Optional.empty());
         assertFalse(permisos.puedeEditar(auth));
 
-        Mockito.when(repo.findByCorreoIgnoreCase("tec@x.com")).thenReturn(Optional.of(usuario(TECNICO, "creditos,creditos_editar", 1)));
+        Mockito.when(repo.findByCorreoIgnoreCase("tec@x.com")).thenReturn(Optional.of(usuario(TECNICO, "solicitudes,solicitudes_editar", 1)));
         assertTrue(permisos.puedeEditar(auth));
 
-        Mockito.when(repo.findByCorreoIgnoreCase("tec@x.com")).thenReturn(Optional.of(usuario(TECNICO, "creditos", 1)));
+        Mockito.when(repo.findByCorreoIgnoreCase("tec@x.com")).thenReturn(Optional.of(usuario(TECNICO, "solicitudes", 1)));
         assertFalse(permisos.puedeEditar(auth));
 
-        Mockito.when(repo.findByCorreoIgnoreCase("tec@x.com")).thenReturn(Optional.of(usuario(TECNICO, "creditos,creditos_editar", 0)));
+        Mockito.when(repo.findByCorreoIgnoreCase("tec@x.com")).thenReturn(Optional.of(usuario(TECNICO, "solicitudes,solicitudes_editar", 0)));
         assertFalse(permisos.puedeEditar(auth));
     }
 
