@@ -56,6 +56,7 @@
 - Formato de uso de vehículo y entrada/salida se **unifican**; hay que ver la parte de digitalizar firmas. En la parte de conductor, que se pueda agregar más de uno.
 - El combustible se maneja por **dinero** y no por galón.
 - Alguien revisa los carros y pone un listado de las placas y la cantidad de dinero que necesita cada uno; esto va directamente a solicitud de vales a Clarita, ella lo acepta (da el vale firmado). Clarita también elige si se lo da otra persona y no al que lo solicitó.
+- Los vales de combustible son de **5, 10 y 20** (denominaciones fijas): el monto por vehículo se arma con esos vales.
 - Siempre agregar vehículos.
 - Pensar en reportes generales con buen filtrado por sitios, donde se pueda ver kilometrajes, etc.
 - No es solo un taller: cotizan y se van al más barato.
