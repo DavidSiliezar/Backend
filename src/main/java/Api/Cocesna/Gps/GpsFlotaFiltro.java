@@ -4,8 +4,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -50,6 +53,36 @@ public final class GpsFlotaFiltro {
             if (encontrada != null) return encontrada;
         }
         return null;
+    }
+
+    /** Matriculas MI-#### de los dispositivos del GPS que todavia no estan registradas como vehiculos (sin repetir). */
+    public static List<String> sinRegistrar(JsonNode datos, Map<String, String> registradas) {
+        LinkedHashSet<String> pendientes = new LinkedHashSet<>();
+        List<JsonNode> dispositivos = new ArrayList<>();
+        reunir(datos, dispositivos);
+        for (JsonNode d : dispositivos) {
+            JsonNode nombre = d.get("name");
+            if (nombre == null || nombre.isNull()) continue;
+            Matcher m = MI.matcher(nombre.asText().toUpperCase(Locale.ROOT));
+            if (m.find() && !registradas.containsKey("MI" + m.group(1))) pendientes.add("MI-" + m.group(1));
+        }
+        return new ArrayList<>(pendientes);
+    }
+
+    private static void reunir(JsonNode datos, List<JsonNode> salida) {
+        if (datos == null) return;
+        JsonNode lista = datos.isArray() ? datos
+                : (datos.isObject() && datos.get("data") != null && datos.get("data").isArray() ? datos.get("data") : null);
+        if (lista == null) return;
+        for (JsonNode e : lista) {
+            if (e == null || !e.isObject()) continue;
+            JsonNode items = e.get("items");
+            if (items != null && items.isArray()) {
+                for (JsonNode d : items) if (d != null && d.isObject()) salida.add(d);
+            } else {
+                salida.add(e);
+            }
+        }
     }
 
     /** Copia de la respuesta del portal con solo los vehiculos registrados (y su nombre cambiado a la matricula registrada). */
