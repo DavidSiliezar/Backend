@@ -32,7 +32,7 @@ public class RegistromantenimientoController {
         this.recordatorios = recordatorios;
     }
 
-    /** Avisa a los conductores de la unidad cuando hay (o se reprograma) un mantenimiento en estado Programado. */
+    /** Avisa a todos los técnicos cuando hay (o se reprograma) un mantenimiento en estado Programado. */
     private void avisarProgramacion(Integer idRegistro) {
         if (recordatorios == null || idRegistro == null) return;
         try {
@@ -143,5 +143,25 @@ public class RegistromantenimientoController {
         RegistromantenimientoDTO objdto = completarService.completar(id, costo, authentication.getName());
         notifyClients();
         return ResponseEntity.ok(new ApiResponse<>(true, "Mantenimiento completado", objdto));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private Api.Cocesna.Registromantenimiento.Service.ReporteMantenimientoService reporteService;
+
+    /** Sube la imagen del reporte (correctivo de un solo paquete). Reemplaza la anterior si existía. */
+    @PreAuthorize("hasAnyRole('Administrador', 'Técnico de Mantenimiento')")
+    @PostMapping(value = "/{id}/imagen-reporte", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<RegistromantenimientoDTO>> subirImagenReporte(@PathVariable Integer id, @RequestPart("imagen") org.springframework.web.multipart.MultipartFile imagen) throws java.io.IOException {
+        RegistromantenimientoDTO objdto = reporteService.subir(id, imagen);
+        notifyClients();
+        return ResponseEntity.ok(new ApiResponse<>(true, "Imagen del reporte guardada", objdto));
+    }
+
+    @PreAuthorize("hasAnyRole('Administrador', 'Técnico de Mantenimiento')")
+    @DeleteMapping("/{id}/imagen-reporte")
+    public ResponseEntity<ApiResponse<RegistromantenimientoDTO>> quitarImagenReporte(@PathVariable Integer id) {
+        RegistromantenimientoDTO objdto = reporteService.quitar(id);
+        notifyClients();
+        return ResponseEntity.ok(new ApiResponse<>(true, "Imagen del reporte eliminada", objdto));
     }
 }

@@ -10,7 +10,7 @@ public class RecordatorioConfigDTO {
 
     /**
      * Recordatorios predeterminados de un mantenimiento programado: TRIMESTRE (90 días antes), SEMANA (7 días antes),
-     * DIA (24 h antes) y HORA (1 h antes). "TODAS" equivale a las cuatro; lista vacía = ninguno.
+     * DIA (24 h antes) y HORA (1 h antes), más SEMESTRE (180 días) y MES (30 días) opcionales. "TODAS" equivale a las seis; lista vacía = ninguno.
      */
     private List<String> mantenimientoAvisos;
 }

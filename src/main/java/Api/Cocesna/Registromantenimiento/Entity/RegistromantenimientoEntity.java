@@ -75,7 +75,7 @@ public class RegistromantenimientoEntity {
     private String horaProgramada;
 
     /**
-     * Recordatorios de ESTE mantenimiento: lista separada por comas (TRIMESTRE,SEMANA,DIA,HORA) o NINGUNO.
+     * Recordatorios de ESTE mantenimiento: lista separada por comas (SEMESTRE,TRIMESTRE,MES,SEMANA,DIA,HORA) o NINGUNO.
      * Null = usar los recordatorios predeterminados que se editan en la pantalla de Mantenimiento.
      */
     @Column(name = "RECORDATORIOS", length = 60)
@@ -86,6 +86,13 @@ public class RegistromantenimientoEntity {
 
     @Column(name = "IMAGEN_PUBLIC_ID", length = 250)
     private String imagenPublicId;
+
+    /** Imagen del reporte de lo que le hicieron al vehículo (correctivo de un solo paquete). Cloudinary. */
+    @Column(name = "REPORTE_IMAGEN", length = 250)
+    private String reporteImagen;
+
+    @Column(name = "REPORTE_IMAGEN_PUBLIC_ID", length = 250)
+    private String reporteImagenPublicId;
 
     @JsonIgnore
     @ToString.Exclude

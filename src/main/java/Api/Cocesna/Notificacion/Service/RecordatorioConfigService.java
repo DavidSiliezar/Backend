@@ -14,8 +14,10 @@ import java.util.*;
 @Transactional(readOnly = true)
 public class RecordatorioConfigService {
 
-    /** Orden canónico de los avisos de un mantenimiento. */
-    public static final List<String> AVISOS_MANTENIMIENTO = List.of("TRIMESTRE", "SEMANA", "DIA", "HORA");
+    /** Orden canónico de los avisos de un mantenimiento, del más anticipado al más cercano. */
+    public static final List<String> AVISOS_MANTENIMIENTO = List.of("SEMESTRE", "TRIMESTRE", "MES", "SEMANA", "DIA", "HORA");
+    /** Los que se activan si el administrador no personalizó nada (los de siempre). */
+    public static final List<String> AVISOS_PREDETERMINADOS = List.of("TRIMESTRE", "SEMANA", "DIA", "HORA");
     public static final String NINGUNO = "NINGUNO";
     public static final String TODAS = "TODAS";
 
@@ -36,7 +38,7 @@ public class RecordatorioConfigService {
         repo.findAll().forEach(c -> v.put(c.getClave(), c.getValor()));
 
         RecordatorioConfigDTO dto = new RecordatorioConfigDTO();
-        dto.setMantenimientoAvisos(interpretarAvisos(v.get(K_MANT_AVISOS), AVISOS_MANTENIMIENTO));
+        dto.setMantenimientoAvisos(interpretarAvisos(v.get(K_MANT_AVISOS), AVISOS_PREDETERMINADOS));
         return dto;
     }
 

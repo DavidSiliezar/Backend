@@ -58,4 +58,7 @@ public class RegistromantenimientoDTO {
     
     private String imagen;
     private String imagenPublicId;
+
+    /** Imagen del reporte del taller (solo lectura; se sube por /imagen-reporte). */
+    private String imagenReporte;
 }

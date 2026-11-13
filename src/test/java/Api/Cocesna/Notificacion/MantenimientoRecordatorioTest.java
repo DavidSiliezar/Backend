@@ -1,6 +1,5 @@
 package Api.Cocesna.Notificacion;
 
-import Api.Cocesna.Asignacionvehiculo.Entity.AsignacionvehiculoEntity;
 import Api.Cocesna.Estadomantenimiento.Entity.EstadomantenimientoEntity;
 import Api.Cocesna.Marca.Entity.MarcaEntity;
 import Api.Cocesna.Modelo.Entity.ModeloEntity;
@@ -92,7 +91,6 @@ class MantenimientoRecordatorioTest {
         rolTecnico.setNombrerol("Técnico de Mantenimiento");
         em.persist(rolTecnico);
         conductor = usuario("cond@test.com", "C1", "00000000-1", "7000-0001");
-        asignar(conductor, "CONDUCTOR_ACTUAL");
 
         programado = estado("Programado");
         enProceso = estado("En Proceso");
@@ -124,14 +122,6 @@ class MantenimientoRecordatorioTest {
         return em.persist(u);
     }
 
-    private void asignar(UsuarioEntity u, String observaciones) {
-        AsignacionvehiculoEntity a = new AsignacionvehiculoEntity();
-        a.setUsuario(u);
-        a.setVehiculo(vehiculo);
-        a.setFechaasignacion(new Date());
-        a.setObservaciones(observaciones);
-        em.persist(a);
-    }
 
     private EstadomantenimientoEntity estado(String nombre) {
         EstadomantenimientoEntity e = new EstadomantenimientoEntity();
@@ -251,7 +241,7 @@ class MantenimientoRecordatorioTest {
         assertEquals(1, servicio.procesar(a(cita.minusDays(1), 8, 5)));
 
         config("TODAS");
-        assertEquals(List.of("TRIMESTRE", "SEMANA", "DIA", "HORA"), configuracion.obtener().getMantenimientoAvisos());
+        assertEquals(List.of("SEMESTRE", "TRIMESTRE", "MES", "SEMANA", "DIA", "HORA"), configuracion.obtener().getMantenimientoAvisos());
         config();
         assertTrue(configuracion.obtener().getMantenimientoAvisos().isEmpty());
         assertEquals(0, servicio.procesar(a(cita, 7, 5)), "sin avisos activos no se envía nada");
@@ -274,7 +264,11 @@ class MantenimientoRecordatorioTest {
     @Test
     @DisplayName("El responsable del mantenimiento también recibe los recordatorios, pero no el aviso al programar")
     void responsableRecibeRecordatorios() {
+        RolEntity rolAdmin = new RolEntity();
+        rolAdmin.setNombrerol("Administrador");
+        em.persist(rolAdmin);
         UsuarioEntity responsable = usuario("resp@test.com", "R1", "00000000-9", "7000-0009");
+        responsable.setRol(rolAdmin);
         em.flush();
         RegistromantenimientoEntity r = new RegistromantenimientoEntity();
         LocalDate cita = HOY.plusDays(30);
@@ -289,8 +283,8 @@ class MantenimientoRecordatorioTest {
         em.flush();
         em.clear();
 
-        assertEquals(1, servicio.notificarProgramacion(r.getIdRegistromantenimiento()), "al programar solo el conductor");
-        assertEquals(2, servicio.procesar(a(cita.minusDays(1), 8, 5)), "en el recordatorio, conductor y responsable");
+        assertEquals(1, servicio.notificarProgramacion(r.getIdRegistromantenimiento()), "al programar solo los técnicos");
+        assertEquals(2, servicio.procesar(a(cita.minusDays(1), 8, 5)), "en el recordatorio, técnicos y responsable");
     }
 
     @Test
@@ -316,27 +310,42 @@ class MantenimientoRecordatorioTest {
         assertNull(RecordatorioConfigService.normalizarAvisosDeMantenimiento(null));
         assertNull(RecordatorioConfigService.normalizarAvisosDeMantenimiento("  "));
         assertEquals("SEMANA,HORA", RecordatorioConfigService.normalizarAvisosDeMantenimiento("hora, semana"));
-        assertEquals("TRIMESTRE,SEMANA,DIA,HORA", RecordatorioConfigService.normalizarAvisosDeMantenimiento("todas"));
+        assertEquals("SEMESTRE,TRIMESTRE,MES,SEMANA,DIA,HORA", RecordatorioConfigService.normalizarAvisosDeMantenimiento("todas"));
         assertEquals("NINGUNO", RecordatorioConfigService.normalizarAvisosDeMantenimiento("ninguno"));
         assertThrows(IllegalArgumentException.class, () -> RecordatorioConfigService.normalizarAvisosDeMantenimiento("SEMANA,YA"));
     }
 
     @Test
-    @DisplayName("Avisa a todos los conductores asignados, excepto históricos y cuentas desactivadas")
+    @DisplayName("Avisa a todos los técnicos activos (sin importar el vehículo), no a cuentas desactivadas ni a administradores")
     void destinatarios() {
-        UsuarioEntity segundo = usuario("cond2@test.com", "C2", "00000000-2", "7000-0002");
-        asignar(segundo, null);
-        UsuarioEntity historico = usuario("viejo@test.com", "C3", "00000000-3", "7000-0003");
-        asignar(historico, "HISTORIAL_VEHICULO");
+        usuario("cond2@test.com", "C2", "00000000-2", "7000-0002");
         UsuarioEntity baja = usuario("baja@test.com", "C4", "00000000-4", "7000-0004");
         baja.setActivo(0);
-        asignar(baja, "CONDUCTOR_ACTUAL");
+        RolEntity rolAdmin = new RolEntity();
+        rolAdmin.setNombrerol("Administrador");
+        em.persist(rolAdmin);
+        UsuarioEntity admin = usuario("admin@test.com", "A1", "00000000-5", "7000-0005");
+        admin.setRol(rolAdmin);
         em.flush();
 
         mantenimiento(HOY.plusDays(1), programado);
         assertEquals(2, servicio.procesar(a(HOY, 8, 5)));
         List<String> destinos = todas().stream().map(n -> n.getUsuario().getCorreo()).sorted().toList();
         assertEquals(List.of("cond2@test.com", "cond@test.com"), destinos);
+    }
+
+    @Test
+    @DisplayName("Los avisos mensual y semestral se envían 30 y 180 días antes de la cita")
+    void periodicidadMensualYSemestral() {
+        LocalDate cita = HOY.plusDays(200);
+        mantenimiento(cita, null, "SEMESTRE,MES");
+        assertEquals(0, servicio.procesar(a(cita.minusDays(181), 8, 5)));
+        assertEquals(1, servicio.procesar(a(cita.minusDays(180), 8, 5)), "semestral");
+        assertEquals(0, servicio.procesar(a(cita.minusDays(90), 8, 5)), "el trimestral no está elegido");
+        assertEquals(1, servicio.procesar(a(cita.minusDays(30), 8, 5)), "mensual");
+        List<String> titulos = todas().stream().map(NotificacionEntity::getTitulo).sorted().toList();
+        assertTrue(titulos.get(0).contains("1 mes") || titulos.get(1).contains("1 mes"));
+        assertTrue(titulos.stream().anyMatch(t -> t.contains("6 meses")));
     }
 
     @Test
@@ -348,7 +357,7 @@ class MantenimientoRecordatorioTest {
         assertEquals("MANTENIMIENTO_PROGRAMADO", n.getTipo());
         assertTrue(n.getMensaje().contains("P123-456"));
         assertTrue(n.getMensaje().contains("preventivo"));
-        assertEquals("/pages/conductor/vehiculo.html", n.getUrl());
+        assertEquals("/pages/conductor/mantenimiento.html", n.getUrl());
         // editar sin cambiar la fecha no vuelve a avisar
         assertEquals(0, servicio.notificarProgramacion(r.getIdRegistromantenimiento()));
     }

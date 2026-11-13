@@ -97,6 +97,7 @@ public class RegistromantenimientoService {
         objDTO.setRecordatorios(entitySave.getRecordatorios());
         objDTO.setImagen(entitySave.getImagen());
         objDTO.setImagenPublicId(entitySave.getImagenPublicId());
+        objDTO.setImagenReporte(entitySave.getReporteImagen());
 
         if (entitySave.getEstadoMantenimiento() != null) {
             objDTO.setFkEstadoMantenimiento(entitySave.getEstadoMantenimiento().getIdEstadomantenimiento());

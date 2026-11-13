@@ -1,10 +1,9 @@
 package Api.Cocesna.Notificacion.Service;
 
-import Api.Cocesna.Asignacionvehiculo.Entity.AsignacionvehiculoEntity;
-import Api.Cocesna.Asignacionvehiculo.Repository.AsignacionvehiculoRepository;
 import Api.Cocesna.Registromantenimiento.Entity.RegistromantenimientoEntity;
 import Api.Cocesna.Registromantenimiento.Repository.RegistromantenimientoRepository;
 import Api.Cocesna.Usuario.Entity.UsuarioEntity;
+import Api.Cocesna.Usuario.Repository.UsuarioRepository;
 import Api.Cocesna.Vehiculo.Entity.VehiculoEntity;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -24,13 +23,12 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
- * Recordatorios de mantenimientos programados (estado "Programado") para las personas asignadas a la unidad
- * (conductores con el vehículo asignado y el responsable del mantenimiento).
+ * Recordatorios de mantenimientos programados (estado "Programado") para todos los técnicos
+ * y el responsable del mantenimiento.
  *
- * <p>Los avisos son editables: TRIMESTRE (90 días antes), SEMANA (7 días antes), DIA (24 h antes) y HORA (1 h antes).
+ * <p>Los avisos son editables y de periodicidad personalizable: SEMESTRE (180 días antes), TRIMESTRE (90), MES (30), SEMANA (7 días antes), DIA (24 h antes) y HORA (1 h antes).
  * Cada mantenimiento puede traer los suyos; si no, se usan los predeterminados que se editan en la pantalla de
  * Mantenimiento. Se calculan sobre la fecha y la hora de la cita (08:00 si no se indicó hora). Además hay un aviso
  * inmediato al programar y otro si la fecha ya pasó sin atenderse. Cada aviso se envía una sola vez por persona
@@ -44,15 +42,18 @@ public class MantenimientoRecordatorioService {
 
     static final ZoneId ZONA = ZoneId.of("America/El_Salvador");
     static final int DIAS_VENCIDO_MAXIMO = 14;
+    /** El aviso más anticipado es el semestral (180 días antes). */
+    static final int DIAS_ANTICIPACION_MAXIMA = 180;
     static final LocalTime HORA_POR_DEFECTO = LocalTime.of(8, 0);
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter CLAVE_CITA = DateTimeFormatter.ofPattern("yyyyMMddHHmm");
-    private static final Set<String> OBSERVACIONES_NO_VIGENTES = Set.of("HISTORIAL_VEHICULO", "TICKET_COMBUSTIBLE");
 
     /** Cuánto antes de la cita se envía cada aviso. */
     static Duration anticipacion(String aviso) {
         return switch (aviso) {
+            case "SEMESTRE" -> Duration.ofDays(180);
             case "TRIMESTRE" -> Duration.ofDays(90);
+            case "MES" -> Duration.ofDays(30);
             case "SEMANA" -> Duration.ofDays(7);
             case "DIA" -> Duration.ofHours(24);
             case "HORA" -> Duration.ofHours(1);
@@ -66,23 +67,23 @@ public class MantenimientoRecordatorioService {
      */
     static Duration margen(String aviso) {
         return switch (aviso) {
-            case "TRIMESTRE", "SEMANA" -> Duration.ofHours(24);
+            case "SEMESTRE", "TRIMESTRE", "MES", "SEMANA" -> Duration.ofHours(24);
             case "DIA" -> Duration.ofHours(3);
             default -> Duration.ofMinutes(30);
         };
     }
 
     private final RegistromantenimientoRepository mantenimientoRepo;
-    private final AsignacionvehiculoRepository asignacionRepo;
+    private final UsuarioRepository usuarioRepo;
     private final NotificacionService notificaciones;
     private final RecordatorioConfigService config;
 
     public MantenimientoRecordatorioService(RegistromantenimientoRepository mantenimientoRepo,
-                                            AsignacionvehiculoRepository asignacionRepo,
+                                            UsuarioRepository usuarioRepo,
                                             NotificacionService notificaciones,
                                             RecordatorioConfigService config) {
         this.mantenimientoRepo = mantenimientoRepo;
-        this.asignacionRepo = asignacionRepo;
+        this.usuarioRepo = usuarioRepo;
         this.notificaciones = notificaciones;
         this.config = config;
     }
@@ -104,7 +105,7 @@ public class MantenimientoRecordatorioService {
         LocalDate hoy = ahora.toLocalDate();
         List<String> predeterminados = config.obtener().getMantenimientoAvisos();
         Date desde = aDate(hoy.minusDays(DIAS_VENCIDO_MAXIMO));
-        Date hasta = aDate(hoy.plusDays(92));
+        Date hasta = aDate(hoy.plusDays(DIAS_ANTICIPACION_MAXIMA + 2));
         int enviados = 0;
         for (RegistromantenimientoEntity r : mantenimientoRepo.findProgramadosEntre(desde, hasta)) {
             LocalDate fecha = aLocalDate(r.getFechaentrada());
@@ -157,7 +158,9 @@ public class MantenimientoRecordatorioService {
         } else {
             tipo = "MANTENIMIENTO_RECORDATORIO";
             titulo = switch (aviso) {
+                case "SEMESTRE" -> "🔧 Mantenimiento en 6 meses";
                 case "TRIMESTRE" -> "🔧 Mantenimiento en 3 meses";
+                case "MES" -> "🔧 Mantenimiento en 1 mes";
                 case "SEMANA" -> "🔧 Mantenimiento en 7 días";
                 case "DIA" -> "🔧 Mantenimiento en 24 horas";
                 default -> "🔧 Mantenimiento en 1 hora";
@@ -168,7 +171,7 @@ public class MantenimientoRecordatorioService {
         int enviados = 0;
         for (UsuarioEntity c : destinatarios) {
             String clave = "MANT-" + r.getIdRegistromantenimiento() + "-" + etiqueta + "-" + c.getIdUsuario();
-            String url = esTecnico(c) ? "/pages/conductor/vehiculo.html" : "/pages/mantenimiento.html";
+            String url = esTecnico(c) ? "/pages/conductor/mantenimiento.html" : "/pages/mantenimiento.html";
             if (notificaciones.notificar(c, tipo, titulo, mensaje, url, clave).isPresent()) enviados++;
         }
         return enviados;
@@ -189,7 +192,7 @@ public class MantenimientoRecordatorioService {
             case "HORA" -> "En 1 hora toca el " + que + " de " + unidad + lugar + " (" + cuando + "). Entrega la unidad según lo coordinado.";
             case "DIA" -> "En 24 horas toca el " + que + " de " + unidad + lugar + " (" + cuando + ").";
             case "SEMANA" -> "En 7 días: " + que + " de " + unidad + " programado para el " + cuando + lugar + ".";
-            case "TRIMESTRE" -> "Recordatorio con anticipación: " + que + " de " + unidad + " programado para el " + cuando + lugar + ".";
+            case "SEMESTRE", "TRIMESTRE", "MES" -> "Recordatorio con anticipación: " + que + " de " + unidad + " programado para el " + cuando + lugar + ".";
             default -> "Tu unidad " + unidad + " tiene " + que + " programado para el " + cuando + lugar + ".";
         };
     }
@@ -209,17 +212,15 @@ public class MantenimientoRecordatorioService {
         return sb.toString().trim();
     }
 
-    /** Conductores con el vehículo asignado (sin históricos ni tickets) y cuenta activa, más el responsable si se pide. */
+    /**
+     * Todos los técnicos con cuenta activa (cualquiera puede salir con cualquier vehículo, no hay vehículo asignado),
+     * más el responsable del mantenimiento si se pide.
+     */
     private List<UsuarioEntity> destinatarios(RegistromantenimientoEntity r, boolean incluirResponsable) {
         Map<Integer, UsuarioEntity> unicos = new LinkedHashMap<>();
-        VehiculoEntity v = r.getVehiculo();
-        if (v != null) {
-            for (AsignacionvehiculoEntity a : asignacionRepo.findByVehiculoId(v.getIdVehiculo())) {
-                if (a.getObservaciones() != null && OBSERVACIONES_NO_VIGENTES.contains(a.getObservaciones())) continue;
-                UsuarioEntity u = a.getUsuario();
-                if (u == null || (u.getActivo() != null && u.getActivo() == 0)) continue;
-                unicos.putIfAbsent(u.getIdUsuario(), u);
-            }
+        for (UsuarioEntity u : usuarioRepo.findByRol_NombrerolIn(List.of(ROL_TECNICO))) {
+            if (u == null || u.getIdUsuario() == null || (u.getActivo() != null && u.getActivo() == 0)) continue;
+            unicos.putIfAbsent(u.getIdUsuario(), u);
         }
         UsuarioEntity resp = r.getResponsable();
         if (incluirResponsable && resp != null && resp.getIdUsuario() != null && (resp.getActivo() == null || resp.getActivo() != 0)) {
