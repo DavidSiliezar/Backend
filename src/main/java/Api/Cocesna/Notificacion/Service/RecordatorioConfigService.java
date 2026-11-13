@@ -15,7 +15,7 @@ import java.util.*;
 public class RecordatorioConfigService {
 
     /** Orden canónico de los avisos de un mantenimiento, del más anticipado al más cercano. */
-    public static final List<String> AVISOS_MANTENIMIENTO = List.of("SEMESTRE", "TRIMESTRE", "MES", "SEMANA", "DIA", "HORA");
+    public static final List<String> AVISOS_MANTENIMIENTO = List.of("SEMESTRE", "CUATRIMESTRE", "TRIMESTRE", "MES", "SEMANA", "DIA", "HORA");
     /** Los que se activan si el administrador no personalizó nada (los de siempre). */
     public static final List<String> AVISOS_PREDETERMINADOS = List.of("TRIMESTRE", "SEMANA", "DIA", "HORA");
     public static final String NINGUNO = "NINGUNO";

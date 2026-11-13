@@ -75,7 +75,7 @@ public class RegistromantenimientoEntity {
     private String horaProgramada;
 
     /**
-     * Recordatorios de ESTE mantenimiento: lista separada por comas (SEMESTRE,TRIMESTRE,MES,SEMANA,DIA,HORA) o NINGUNO.
+     * Recordatorios de ESTE mantenimiento: lista separada por comas (SEMESTRE,CUATRIMESTRE,TRIMESTRE,MES,SEMANA,DIA,HORA) o NINGUNO.
      * Null = usar los recordatorios predeterminados que se editan en la pantalla de Mantenimiento.
      */
     @Column(name = "RECORDATORIOS", length = 60)

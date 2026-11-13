@@ -28,7 +28,7 @@ import java.util.Map;
  * Recordatorios de mantenimientos programados (estado "Programado") para todos los técnicos
  * y el responsable del mantenimiento.
  *
- * <p>Los avisos son editables y de periodicidad personalizable: SEMESTRE (180 días antes), TRIMESTRE (90), MES (30), SEMANA (7 días antes), DIA (24 h antes) y HORA (1 h antes).
+ * <p>Los avisos son editables y de periodicidad personalizable: SEMESTRE (180 días antes), CUATRIMESTRE (120, cada 4 meses), TRIMESTRE (90), MES (30), SEMANA (7 días antes), DIA (24 h antes) y HORA (1 h antes).
  * Cada mantenimiento puede traer los suyos; si no, se usan los predeterminados que se editan en la pantalla de
  * Mantenimiento. Se calculan sobre la fecha y la hora de la cita (08:00 si no se indicó hora). Además hay un aviso
  * inmediato al programar y otro si la fecha ya pasó sin atenderse. Cada aviso se envía una sola vez por persona
@@ -52,6 +52,7 @@ public class MantenimientoRecordatorioService {
     static Duration anticipacion(String aviso) {
         return switch (aviso) {
             case "SEMESTRE" -> Duration.ofDays(180);
+            case "CUATRIMESTRE" -> Duration.ofDays(120);
             case "TRIMESTRE" -> Duration.ofDays(90);
             case "MES" -> Duration.ofDays(30);
             case "SEMANA" -> Duration.ofDays(7);
@@ -67,7 +68,7 @@ public class MantenimientoRecordatorioService {
      */
     static Duration margen(String aviso) {
         return switch (aviso) {
-            case "SEMESTRE", "TRIMESTRE", "MES", "SEMANA" -> Duration.ofHours(24);
+            case "SEMESTRE", "CUATRIMESTRE", "TRIMESTRE", "MES", "SEMANA" -> Duration.ofHours(24);
             case "DIA" -> Duration.ofHours(3);
             default -> Duration.ofMinutes(30);
         };
@@ -159,6 +160,7 @@ public class MantenimientoRecordatorioService {
             tipo = "MANTENIMIENTO_RECORDATORIO";
             titulo = switch (aviso) {
                 case "SEMESTRE" -> "🔧 Mantenimiento en 6 meses";
+                case "CUATRIMESTRE" -> "🔧 Mantenimiento en 4 meses";
                 case "TRIMESTRE" -> "🔧 Mantenimiento en 3 meses";
                 case "MES" -> "🔧 Mantenimiento en 1 mes";
                 case "SEMANA" -> "🔧 Mantenimiento en 7 días";
@@ -192,7 +194,7 @@ public class MantenimientoRecordatorioService {
             case "HORA" -> "En 1 hora toca el " + que + " de " + unidad + lugar + " (" + cuando + "). Entrega la unidad según lo coordinado.";
             case "DIA" -> "En 24 horas toca el " + que + " de " + unidad + lugar + " (" + cuando + ").";
             case "SEMANA" -> "En 7 días: " + que + " de " + unidad + " programado para el " + cuando + lugar + ".";
-            case "SEMESTRE", "TRIMESTRE", "MES" -> "Recordatorio con anticipación: " + que + " de " + unidad + " programado para el " + cuando + lugar + ".";
+            case "SEMESTRE", "CUATRIMESTRE", "TRIMESTRE", "MES" -> "Recordatorio con anticipación: " + que + " de " + unidad + " programado para el " + cuando + lugar + ".";
             default -> "Tu unidad " + unidad + " tiene " + que + " programado para el " + cuando + lugar + ".";
         };
     }

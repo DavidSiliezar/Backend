@@ -241,7 +241,7 @@ class MantenimientoRecordatorioTest {
         assertEquals(1, servicio.procesar(a(cita.minusDays(1), 8, 5)));
 
         config("TODAS");
-        assertEquals(List.of("SEMESTRE", "TRIMESTRE", "MES", "SEMANA", "DIA", "HORA"), configuracion.obtener().getMantenimientoAvisos());
+        assertEquals(List.of("SEMESTRE", "CUATRIMESTRE", "TRIMESTRE", "MES", "SEMANA", "DIA", "HORA"), configuracion.obtener().getMantenimientoAvisos());
         config();
         assertTrue(configuracion.obtener().getMantenimientoAvisos().isEmpty());
         assertEquals(0, servicio.procesar(a(cita, 7, 5)), "sin avisos activos no se envía nada");
@@ -310,7 +310,8 @@ class MantenimientoRecordatorioTest {
         assertNull(RecordatorioConfigService.normalizarAvisosDeMantenimiento(null));
         assertNull(RecordatorioConfigService.normalizarAvisosDeMantenimiento("  "));
         assertEquals("SEMANA,HORA", RecordatorioConfigService.normalizarAvisosDeMantenimiento("hora, semana"));
-        assertEquals("SEMESTRE,TRIMESTRE,MES,SEMANA,DIA,HORA", RecordatorioConfigService.normalizarAvisosDeMantenimiento("todas"));
+        assertEquals("SEMESTRE,CUATRIMESTRE,TRIMESTRE,MES,SEMANA,DIA,HORA", RecordatorioConfigService.normalizarAvisosDeMantenimiento("todas"));
+        assertEquals("CUATRIMESTRE,SEMANA", RecordatorioConfigService.normalizarAvisosDeMantenimiento("semana, cuatrimestre"));
         assertEquals("NINGUNO", RecordatorioConfigService.normalizarAvisosDeMantenimiento("ninguno"));
         assertThrows(IllegalArgumentException.class, () -> RecordatorioConfigService.normalizarAvisosDeMantenimiento("SEMANA,YA"));
     }
@@ -346,6 +347,17 @@ class MantenimientoRecordatorioTest {
         List<String> titulos = todas().stream().map(NotificacionEntity::getTitulo).sorted().toList();
         assertTrue(titulos.get(0).contains("1 mes") || titulos.get(1).contains("1 mes"));
         assertTrue(titulos.stream().anyMatch(t -> t.contains("6 meses")));
+    }
+
+    @Test
+    @DisplayName("El aviso cuatrimestral se envía 120 días (4 meses) antes de la cita y no es de los predeterminados")
+    void periodicidadCuatrimestral() {
+        assertFalse(RecordatorioConfigService.AVISOS_PREDETERMINADOS.contains("CUATRIMESTRE"));
+        LocalDate cita = HOY.plusDays(150);
+        mantenimiento(cita, null, "CUATRIMESTRE");
+        assertEquals(0, servicio.procesar(a(cita.minusDays(121), 8, 5)));
+        assertEquals(1, servicio.procesar(a(cita.minusDays(120), 8, 5)), "cuatrimestral");
+        assertTrue(todas().stream().anyMatch(n -> n.getTitulo().contains("4 meses")));
     }
 
     @Test

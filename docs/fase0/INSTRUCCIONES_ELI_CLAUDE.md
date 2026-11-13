@@ -22,10 +22,12 @@ git merge origin/feature/fase0
 ### Asignaciones (importante para E3 y E6)
 No existe "vehículo asignado". **No uses `/api/asignaciones`** en nada nuevo; usa el uso abierto (`GET /api/usos/activo`, `/api/usos/activos`, y en la móvil `FleetUso.sincronizar()`). Lo que **todavía** usa asignaciones y te toca limpiar: `MantenimientoRecordatorioService` y el repositorio de `Registromantenimiento` (backend); `programacion.js`, `exportador.js` y `mantenimiento` (web); `mantenimiento-conductor.controller.js` y `Services/mantenimientos.js` (móvil). **Cuando termines E3 y E6 sin asignaciones, avisa a David**: él borra el módulo `Asignacionvehiculo` y la tabla. Tú no lo borres.
 
-### Decisiones abiertas (no te bloquees; usa esto por defecto)
-- Quién arma la lista de vales: cualquier técnico o admin pide; aprueba y firma un Administrador (o quien tenga `solicitudes_editar`).
-- Moneda de los vales: US$. Firma: dibujada en pantalla (ya implementada).
-- ACSA: sigue con responsable "Por definir" y teléfono `0000-0000` hasta que David dé los datos reales.
+### Decisiones tomadas por COCESNA (13 nov)
+- **Vales:** los arman y piden tanto técnicos como administradores; aprueba y firma un Administrador (o quien tenga `solicitudes_editar`). **Moneda: dólares estadounidenses (US$).** No se limitan por vehículo ni por día (el único tope es técnico: 99 vales de cada denominación por placa).
+- **Firma:** hoy se dibuja en pantalla. **Pendiente:** COCESNA enviará imágenes de las firmas (son varias) y se adaptará el sistema para usarlas; no se ha definido cómo.
+- **Footer:** `© 2026 Corporación Centroamericana de Servicios de Navegación Aérea` (ya aplicado en `js/footer.js`).
+- **ACSA:** los datos reales aún no existen; queda con responsable "Por definir" y teléfono `0000-0000`.
+- **Recordatorios de mantenimiento programado:** se agregó el aviso **cuatrimestral** (4 meses = 120 días antes) como opción; el trimestral sigue siendo el predeterminado.
 
 ### Detalle de lo que falta
 - **E3 – Mantenimiento:** recordatorios personalizables con periodicidad (mensual, trimestral, semestral, etc.) sin créditos; al programar un mantenimiento y elegir el vehículo, avisar a **todos los técnicos** (notificación + push); en correctivo de un solo paquete, subir una **imagen del reporte** de lo que le hicieron al vehículo (Cloudinary: `CloudinaryService`).
