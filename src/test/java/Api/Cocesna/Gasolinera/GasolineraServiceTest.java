@@ -85,7 +85,7 @@ class GasolineraServiceTest {
         em.persist(u);
 
         CombustibleEntity c = new CombustibleEntity();
-        c.setGalonestotales(5.0); c.setCosto(20.0); c.setImagenfactura("http://x/f.jpg");
+        c.setCosto(20.0); c.setImagenfactura("http://x/f.jpg");
         c.setTipocombustible("Diésel"); c.setFechacarga(new java.util.Date());
         c.setUsuario(u);
         c.setGasolinera(em.find(Api.Cocesna.Gasolinera.Entity.GasolineraEntity.class, g.getIdGasolinera()));

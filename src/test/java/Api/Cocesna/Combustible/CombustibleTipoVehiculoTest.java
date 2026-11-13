@@ -51,7 +51,6 @@ class CombustibleTipoVehiculoTest {
 
     private CombustibleDTO carga(String tipo) {
         CombustibleDTO dto = new CombustibleDTO();
-        dto.setGalonestotales(10.0);
         dto.setCosto(45.0);
         dto.setImagenfactura("factura.jpg");
         dto.setTipocombustible(tipo);

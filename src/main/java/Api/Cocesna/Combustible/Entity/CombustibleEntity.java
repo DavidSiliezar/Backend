@@ -16,9 +16,6 @@ public class CombustibleEntity {
     @Column(name = "ID_COMBUSTIBLE")
     private Integer idCombustible;
 
-    @Column(name = "GALONESTOTALES", nullable = false)
-    private Double galonestotales;
-
     @Temporal(TemporalType.TIMESTAMP)
     @Column(name = "FECHACARGA", nullable = false)
     private Date fechacarga;

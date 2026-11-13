@@ -480,7 +480,6 @@ class CreditoServiceTest {
 
     private void cargar(VehiculoEntity v, String estado, String costo) {
         CombustibleEntity c = new CombustibleEntity();
-        c.setGalonestotales(5.0);
         c.setFechacarga(new Date());
         c.setCosto(Double.valueOf(costo));
         c.setImagenfactura("http://x/f.png");
