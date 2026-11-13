@@ -18,9 +18,11 @@ import java.util.Map;
 public class GpsController {
 
     private final GpsClient cliente;
+    private final Api.Cocesna.Vehiculo.Repository.VehiculoRepository vehiculoRepo;
 
-    public GpsController(GpsClient cliente) {
+    public GpsController(GpsClient cliente, Api.Cocesna.Vehiculo.Repository.VehiculoRepository vehiculoRepo) {
         this.cliente = cliente;
+        this.vehiculoRepo = vehiculoRepo;
     }
 
     @GetMapping("/estado")
@@ -34,7 +36,9 @@ public class GpsController {
     @GetMapping("/dispositivos")
     public ResponseEntity<?> dispositivos() {
         try {
-            JsonNode datos = cliente.obtenerDispositivos();
+            // Solo se muestran los vehiculos registrados en el sistema (el portal GPS puede traer otros dispositivos).
+            java.util.List<String> placas = vehiculoRepo.findAll().stream().map(v -> v.getPlaca()).toList();
+            JsonNode datos = GpsFlotaFiltro.filtrar(cliente.obtenerDispositivos(), GpsFlotaFiltro.registradas(placas));
             return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(5)).cachePrivate()).body(datos);
         } catch (GpsClient.GpsException e) {
             HttpStatus estado = cliente.configurado() ? HttpStatus.BAD_GATEWAY : HttpStatus.SERVICE_UNAVAILABLE;
