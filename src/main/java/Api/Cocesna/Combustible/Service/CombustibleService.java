@@ -92,7 +92,6 @@ public class CombustibleService {
         if (entitySave == null) throw new Api.Cocesna.Exception.ResourceNotFoundException("Error al guardar la entidad, el resultado es nulo");
         CombustibleDTO objDTO = new CombustibleDTO();
         objDTO.setIdCombustible(entitySave.getIdCombustible());
-        objDTO.setGalonestotales(entitySave.getGalonestotales());
         objDTO.setFechacarga(entitySave.getFechacarga());
         objDTO.setCosto(entitySave.getCosto());
         objDTO.setImagenfactura(entitySave.getImagenfactura());
@@ -144,7 +143,6 @@ public class CombustibleService {
     public CombustibleEntity convertirAEntity(@Valid CombustibleDTO jsonData) {
         if (jsonData == null) throw new IllegalArgumentException("El dato proporcionado no puede ser nulo");
         CombustibleEntity objEntity = new CombustibleEntity();
-        objEntity.setGalonestotales(jsonData.getGalonestotales());
         objEntity.setFechacarga(jsonData.getFechacarga() != null ? jsonData.getFechacarga() : new Date());
         objEntity.setCosto(jsonData.getCosto());
         objEntity.setImagenfactura(jsonData.getImagenfactura());
@@ -196,7 +194,6 @@ public class CombustibleService {
         CombustibleEntity entidad = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Registro de combustible no encontrado para actualizar con ID: " + id));
 
-        entidad.setGalonestotales(dto.getGalonestotales());
         if (dto.getFechacarga() != null) {
             entidad.setFechacarga(dto.getFechacarga());
         }
@@ -253,9 +250,6 @@ public class CombustibleService {
         CombustibleEntity entidad = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Registro de combustible no encontrado para actualizar con ID: " + id));
 
-        if (campos.containsKey("galonestotales") && campos.get("galonestotales") != null) {
-            entidad.setGalonestotales(Double.valueOf(campos.get("galonestotales").toString()));
-        }
         if (campos.containsKey("costo") && campos.get("costo") != null) {
             entidad.setCosto(Double.valueOf(campos.get("costo").toString()));
         }
@@ -289,52 +283,6 @@ public class CombustibleService {
 
         CombustibleEntity datosGuardados = repo.save(entidad);
         return convertirADTO(datosGuardados);
-    }
-
-    /**
-     * El conductor corrige los galones de una de sus propias cargas. El costo pagado no cambia.
-     * Se avisa al Administrador y al Tecnico de Mantenimiento con el valor anterior y el nuevo.
-     */
-    @Transactional
-    public CombustibleDTO editarGalonajeConductor(Integer id, Api.Cocesna.Notificacion.DTO.EdicionGalonajeDTO dto, String correo) {
-        CombustibleEntity entidad = repo.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Registro de combustible no encontrado con ID: " + id));
-        Api.Cocesna.Usuario.Entity.UsuarioEntity conductor = notificacionService.usuarioPorCorreo(correo);
-        if (entidad.getUsuario() == null || !entidad.getUsuario().getIdUsuario().equals(conductor.getIdUsuario())) {
-            throw new org.springframework.security.access.AccessDeniedException("Solo puedes editar tus propias cargas de combustible");
-        }
-        if ("Rechazado".equalsIgnoreCase(entidad.getEstado())) {
-            throw new IllegalArgumentException("No se puede editar una carga rechazada");
-        }
-        double anterior = entidad.getGalonestotales() == null ? 0 : entidad.getGalonestotales();
-        double nuevo = Math.round(dto.getGalones() * 100.0) / 100.0;
-        if (Math.abs(anterior - nuevo) < 0.005) {
-            throw new IllegalArgumentException("El galonaje nuevo es igual al registrado");
-        }
-        entidad.setGalonestotales(nuevo);
-        CombustibleEntity guardado = repo.save(entidad);
-
-        String placa = entidad.getVehiculo() != null ? entidad.getVehiculo().getPlaca() : null;
-        String fecha = entidad.getFechacarga() != null
-                ? new java.text.SimpleDateFormat("dd/MM/yyyy").format(entidad.getFechacarga()) : null;
-        StringBuilder detalle = new StringBuilder();
-        if (entidad.getEstacion() != null && !entidad.getEstacion().isBlank()) detalle.append(entidad.getEstacion());
-        if (fecha != null) detalle.append(detalle.length() > 0 ? ", " : "").append(fecha);
-        if (placa != null) detalle.append(detalle.length() > 0 ? ", " : "").append("vehículo ").append(placa);
-
-        String mensaje = String.format(java.util.Locale.US,
-                "%s cambió el galonaje de la carga #%d%s: de %.2f gal a %.2f gal.",
-                Api.Cocesna.Notificacion.Service.NotificacionService.nombreCompleto(conductor),
-                entidad.getIdCombustible(),
-                detalle.length() > 0 ? " (" + detalle + ")" : "",
-                anterior, nuevo);
-        if (dto.getMotivo() != null && !dto.getMotivo().isBlank()) {
-            mensaje += " Motivo: " + dto.getMotivo().trim();
-        }
-        notificacionService.notificarGestion(
-                Api.Cocesna.Notificacion.Service.NotificacionService.TIPO_EDICION_GALONAJE,
-                "Galonaje editado por conductor", mensaje);
-        return convertirADTO(guardado);
     }
 
     private void validarEstadoRechazo(String estado, String motivoRechazo) {

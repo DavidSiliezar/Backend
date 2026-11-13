@@ -15,10 +15,6 @@ public class CombustibleDTO {
 
     private Integer idCombustible;
 
-    @NotNull(message = "Los galones totales son obligatorios")
-    @DecimalMin(value = "0.01", message = "Los galones deben ser mayores a 0")
-    private Double galonestotales;
-
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private Date fechacarga;
 

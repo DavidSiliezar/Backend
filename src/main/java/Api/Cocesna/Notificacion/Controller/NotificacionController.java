@@ -2,7 +2,6 @@ package Api.Cocesna.Notificacion.Controller;
 
 import Api.Cocesna.Notificacion.DTO.NotificacionDTO;
 import Api.Cocesna.Notificacion.DTO.PushSuscripcionDTO;
-import Api.Cocesna.Notificacion.DTO.SolicitudCreditoDTO;
 import Api.Cocesna.Notificacion.Service.NotificacionService;
 import Api.Cocesna.Response.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,14 +22,11 @@ import java.util.Map;
 public class NotificacionController {
 
     private final NotificacionService service;
-    private final Api.Cocesna.SolicitudCredito.Service.SolicitudCreditoService solicitudes;
     private final org.springframework.messaging.simp.SimpMessagingTemplate messagingTemplate;
 
     public NotificacionController(NotificacionService service,
-                                  Api.Cocesna.SolicitudCredito.Service.SolicitudCreditoService solicitudes,
                                   org.springframework.messaging.simp.SimpMessagingTemplate messagingTemplate) {
         this.service = service;
-        this.solicitudes = solicitudes;
         this.messagingTemplate = messagingTemplate;
     }
 
@@ -77,21 +73,6 @@ public class NotificacionController {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("marcadas", service.marcarTodasLeidas(auth.getName()));
         return ResponseEntity.ok(new ApiResponse<>(true, "Notificaciones leídas", r));
-    }
-
-    /** El conductor pide creditos de combustible; se avisa al administrador y al tecnico. Sin minimo de galonaje. */
-    @PreAuthorize("hasRole('Técnico de Mantenimiento')")
-    @PostMapping("/notificaciones/solicitud-credito")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> solicitarCredito(
-            @Valid @RequestBody SolicitudCreditoDTO dto, Authentication auth) {
-        Map<String, Object> r = new LinkedHashMap<>();
-        r.put("avisados", solicitudes.crear(dto, auth.getName()));
-        try {
-            messagingTemplate.convertAndSend("/topic/solicitudes-credito", "UPDATE");
-        } catch (Exception ignored) {
-            // el aviso en tiempo real es opcional
-        }
-        return ResponseEntity.ok(new ApiResponse<>(true, "Solicitud enviada al administrador y al técnico de mantenimiento", r));
     }
 
     // ------------------------------------------------------------------ push

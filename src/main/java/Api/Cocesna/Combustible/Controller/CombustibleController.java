@@ -94,18 +94,6 @@ public class CombustibleController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", objdto));
     }
 
-    /** El conductor corrige los galones de una de sus cargas; se avisa al administrador y al técnico. */
-    @PreAuthorize("hasRole('Técnico de Mantenimiento')")
-    @PatchMapping("/{id}/galonaje")
-    public ResponseEntity<ApiResponse<CombustibleDTO>> editarGalonaje(
-            @PathVariable Integer id,
-            @Valid @RequestBody Api.Cocesna.Notificacion.DTO.EdicionGalonajeDTO dto,
-            org.springframework.security.core.Authentication authentication) {
-        CombustibleDTO objdto = service.editarGalonajeConductor(id, dto, authentication.getName());
-        notifyClients();
-        return ResponseEntity.ok(new ApiResponse<>(true, "Galonaje actualizado. Se avisó al administrador y al técnico de mantenimiento.", objdto));
-    }
-
     @PreAuthorize("hasRole('Administrador')")
 
     @PatchMapping("/{id}")

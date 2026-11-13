@@ -54,8 +54,6 @@ public class NotificacionService {
     /** Roles que reciben los avisos de los conductores (edicion de galonaje y solicitud de creditos). */
     public static final List<String> ROLES_GESTION = List.of("Administrador", "Técnico de Mantenimiento");
 
-    public static final String TIPO_EDICION_GALONAJE = "EDICION_GALONAJE";
-    public static final String TIPO_SOLICITUD_CREDITO = "SOLICITUD_CREDITO";
     public static final String TIPO_FALLA_NUEVA = "FALLA_NUEVA";
     public static final String TIPO_FALLA_ESTADO = "FALLA_ESTADO";
 
