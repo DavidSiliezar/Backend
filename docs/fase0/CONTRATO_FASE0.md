@@ -64,6 +64,20 @@ Eli: para E6 (Excel y reportes) usa `GET /api/usos` con sus filtros. No dependas
 - **GPS (D5).** Debajo del mapa, web (`gps.html`) y móvil admin, hay un panel **Conductores en vivo** por matrícula (conductores, sitio, hora de salida y "hace X min") más los vehículos disponibles. Usa `GET /api/usos/activos` y `/api/usos/disponibles`, se actualiza con `/topic/usos` y cada 30 s. Archivos: `js/Controllers/gps-conductores.controller.js` (web y móvil).
 - **Código que queda sin uso (se borra en D6):** en `vehiculos.controller.js` web, las funciones del antiguo desplegable de conductor (`seleccionarConductorDropdown`, `actualizarConductorVehiculoEnDB`, `cargarConductoresEnSelect`, etc.), y `Asignacionvehiculo` en el backend.
 
+## 4d. D6 — asignaciones: qué se quitó y qué queda
+**Hecho (lo mío):** ya nada de Vehículos, Trabajadores, Accidentes, GPS ni de las pantallas de inicio, reportes y falla/incidente depende de `/api/asignaciones`.
+- `obtenerVehiculos()` / `obtenerVehiculo()` (web y móvil) ya no leen asignaciones: el conductor de un vehículo sale de `GET /api/usos/activos` (campos `conductor`, `fkUsuarioConductor`, `idUso`, `sitioActual`; el estado pasa a "En uso" si tiene uso abierto).
+- `obtenerTrabajadores()` (web y móvil): "su vehículo" es el que tiene en uso ahora.
+- Accidentes (web y móvil): se envían `fkVehiculo` y `fkUsuario`; ya no se necesita `fkAsignacion`.
+- Se borró `asignarConductorVehiculo` y el desplegable de conductor de la tabla de vehículos; en la móvil, `inicio.controller.js` (sin uso).
+
+**Pendiente, y NO se puede borrar todavía:** el módulo `Asignacionvehiculo` (backend, tabla `TBL_ASIGNACIONVEHICULO`) sigue existiendo porque lo usan las partes de Eli:
+- Backend: `Combustible`, `Credito`, `CreditoMinimoService`, `SolicitudCredito`, `MantenimientoRecordatorioService`, `Registromantenimiento` (repositorio).
+- Web: `combustible.js`, `programacion.js`, `exportador.js`. Móvil: `combustible.controller.js`, `registro-combustible.controller.js`, `mantenimiento-conductor.controller.js`, `Services/combustible.js`, `Services/mantenimientos.js`.
+- Legado que David quita al final junto con el módulo: el respaldo por asignación en `FallaService`, la columna/relación `asignacion` de accidentes, las listas `asignaciones` en `VehiculoEntity` y `UsuarioEntity`, y el tema `asignaciones` del tiempo real.
+
+**Cuando Eli termine E1, E2, E3 y E6 sin usar asignaciones, avisa a David:** él borra el módulo, ajusta las pruebas de `FallaService` y entrega el script SQL para quitar `TBL_ASIGNACIONVEHICULO`.
+
 ## 5. Archivos compartidos (solo tocar de uno en uno, avisando)
 `InterfacesWeb.java`, `sidebar.js`, `menu.js`, `interfacesTrabajador.js`, `api.config.js`, `COCESNA_DESPLIEGUE.sql`.
 Cada quien guarda su SQL en `Copias-COCESNA/COCESNA_DATABASE/3_HISTORIAL_APLICADO/` (numerado: David 010, Eli 011 en adelante); al final David actualiza el despliegue completo.

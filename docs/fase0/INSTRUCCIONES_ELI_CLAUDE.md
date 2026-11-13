@@ -31,6 +31,7 @@ Trabaja cada una en su propia rama (`feature/eli-<tarea>`). Lista por prioridad:
 - **No toques** lo de David: `Uso`, `Sitio`, `Asignacionvehiculo`, vehículos, GPS ni el flujo móvil de destino.
 - Archivos compartidos (`InterfacesWeb.java`, `sidebar.js`, `menu.js`, `interfacesTrabajador.js`, `api.config.js`, `COCESNA_DESPLIEGUE.sql`): cámbialos solo cuando sea necesario, con un cambio pequeño, y avisa a Eli para que lo coordine con David.
 - Tu SQL va en un archivo propio dentro del repo `Copias-COCESNA`, en `COCESNA_DATABASE/3_HISTORIAL_APLICADO/` con numeración que sigue la de David (por ejemplo `011_ELI_<tema>.sql`; avisa a David para no repetir número). Debe ser idempotente y estilo Oracle como `010_FASE0_ROLES_SITIOS_USO_ACSA.sql`. No edites `COCESNA_DESPLIEGUE.sql`; David lo actualiza al final.
+- **Asignaciones:** ya no existe "vehículo asignado". Al rehacer tus pantallas y servicios, **no uses `/api/asignaciones`**: usa el uso abierto (`GET /api/usos/activo`, `/api/usos/activos`, y en la móvil `FleetUso.sincronizar()`). Cuando termines E1, E2, E3 y E6, avisa a David para borrar el módulo de asignaciones (ver sección 4d del contrato).
 - Solo existen dos roles: `Administrador` y `Técnico de Mantenimiento`. No reintroduzcas "Conductor".
 - Backend: `mvn -o -q -DskipTests compile` debe pasar antes de dar algo por hecho. Corre los tests del módulo que toques.
 - Solo haz commit/push cuando Eli lo pida.
