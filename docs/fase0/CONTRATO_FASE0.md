@@ -56,6 +56,13 @@ Eli: para E6 (Excel y reportes) usa `GET /api/usos` con sus filtros. No dependas
 - **Móvil.** Nuevas pantallas `pages/conductor/destino.html` (destino → vehículo → documentos de salida con firma) y `llegada.html`. El inicio muestra "Elegir destino" o el vehículo en uso. `vehiculo.html` es la ficha y solo existe con un destino activo. Nuevos archivos `js/Services/uso.js` (`FleetUso`) y `js/firma.js` (`FleetFirma`).
 - **Para Eli (E1, vales):** el botón "Solicitar vale" de la ficha enlaza a `combustible.html#solicitar`. Cuando rehagas el flujo de vales, usa `FleetUso.sincronizar()` (devuelve `{ uso, vehiculo }` y deja el vehículo en `sessionStorage.fleet_vehiculo_activo`) en lugar de buscar asignaciones. Las pantallas `combustible.html`, `agregar-combustible.html`, `solicitudes-credito.html` y `mantenimiento.html` de la móvil todavía buscan el vehículo por asignación: son tuyas (E1 y E3) y no las toqué.
 
+## 4c. D3 y D4 — qué cambió
+- **Sitios (web).** Nueva pantalla `pages/sitios.html` (solo administrador, en el menú "Administración"): agregar, editar, activar/desactivar y eliminar sitios. Archivos: `js/Services/sitios.js`, `js/Controllers/sitios.controller.js`, `styles/sitios.css`. `sidebar.js` tiene la entrada nueva (archivo compartido: un cambio mínimo).
+- **Vehículos (web).** Sin "vehículo asignado": la columna **Conductor en uso** muestra en vivo quién lo tiene (o "Sin conductor") desde `GET /api/usos/activos` y se actualiza con el tema `/topic/usos`. Se quitó la ficha "Mi vehículo", la columna "Crédito del mes", el crédito mensual al agregar y los créditos de la ficha. La aseguradora es fija (**ACSA**, solo lectura) y la póliza pide su vencimiento (anual).
+- **Matrícula.** Formato `MI-####` (3 a 6 dígitos): validación en el backend (`VehiculoDTO`, `VehiculoService`) y en `validaciones.js` / `Services/vehiculos.js` (web y móvil). Una matrícula antigua con otro prefijo se sigue mostrando como está.
+- **Vehículos (móvil admin).** Tarjetas rediseñadas (matrícula, estado, modelo y conductor en vivo). Se quitó "Asignar persona" y los créditos del detalle.
+- **Código que queda sin uso (se borra en D6):** en `vehiculos.controller.js` web, las funciones del antiguo desplegable de conductor (`seleccionarConductorDropdown`, `actualizarConductorVehiculoEnDB`, `cargarConductoresEnSelect`, etc.), y `Asignacionvehiculo` en el backend.
+
 ## 5. Archivos compartidos (solo tocar de uno en uno, avisando)
 `InterfacesWeb.java`, `sidebar.js`, `menu.js`, `interfacesTrabajador.js`, `api.config.js`, `COCESNA_DESPLIEGUE.sql`.
 Cada quien guarda su SQL en `Copias-COCESNA/COCESNA_DATABASE/3_HISTORIAL_APLICADO/` (numerado: David 010, Eli 011 en adelante); al final David actualiza el despliegue completo.

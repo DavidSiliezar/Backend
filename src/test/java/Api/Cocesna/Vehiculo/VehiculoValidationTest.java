@@ -27,7 +27,7 @@ class VehiculoValidationTest {
     @DisplayName("Debe pasar la validación con un VehiculoDTO válido")
     void testVehiculoValido() {
         VehiculoDTO dto = new VehiculoDTO();
-        dto.setPlaca("P123-456");
+        dto.setPlaca("MI-1234");
         dto.setAnio(2023);
         dto.setKilometraje(15000.0);
         dto.setNumerovin("1HGCR2F83HA123456");
@@ -43,7 +43,7 @@ class VehiculoValidationTest {
     @DisplayName("Debe fallar si el estado no es uno de los permitidos")
     void testVehiculoEstadoInvalido() {
         VehiculoDTO dto = new VehiculoDTO();
-        dto.setPlaca("P123-456");
+        dto.setPlaca("MI-1234");
         dto.setKilometraje(15000.0);
         dto.setNumerovin("1HGCR2F83HA123456");
         dto.setTipoCombustible("Gasolina");
@@ -59,7 +59,7 @@ class VehiculoValidationTest {
     @DisplayName("Debe pasar la validación con estado En uso")
     void testVehiculoEstadoEnUso() {
         VehiculoDTO dto = new VehiculoDTO();
-        dto.setPlaca("P123-456");
+        dto.setPlaca("MI-1234");
         dto.setAnio(2023);
         dto.setKilometraje(15000.0);
         dto.setNumerovin("1HGCR2F83HA123456");
@@ -75,7 +75,7 @@ class VehiculoValidationTest {
     @DisplayName("En una actualización el tipo de combustible puede omitirse, pero no puede ser inválido")
     void testVehiculoTipoCombustibleInvalido() {
         VehiculoDTO dto = new VehiculoDTO();
-        dto.setPlaca("P123-456");
+        dto.setPlaca("MI-1234");
         dto.setAnio(2023);
         dto.setKilometraje(15000.0);
         dto.setNumerovin("1HGCR2F83HA123456");
@@ -91,7 +91,7 @@ class VehiculoValidationTest {
     }
 
     @Test
-    @DisplayName("Debe fallar si la placa no cumple con el formato salvadoreño")
+    @DisplayName("Debe fallar si la matrícula no cumple el formato MI-1234")
     void testVehiculoPlacaInvalida() {
         VehiculoDTO dto = new VehiculoDTO();
         dto.setPlaca("!@#$%^&*()");
@@ -104,6 +104,28 @@ class VehiculoValidationTest {
 
         Set<ConstraintViolation<VehiculoDTO>> violations = validator.validate(dto);
         assertFalse(violations.isEmpty(), "Debe fallar por placa inválida");
-        assertTrue(violations.stream().anyMatch(v -> v.getMessage().contains("formato válido salvadoreño")));
+        assertTrue(violations.stream().anyMatch(v -> v.getMessage().contains("MI-1234")));
+    }
+
+    private VehiculoDTO dtoConPlaca(String placa) {
+        VehiculoDTO dto = new VehiculoDTO();
+        dto.setPlaca(placa);
+        dto.setAnio(2023);
+        dto.setKilometraje(15000.0);
+        dto.setNumerovin("1HGCR2F83HA123456");
+        dto.setTipoCombustible("Gasolina");
+        dto.setEstado("Operativo");
+        dto.setFkTipo(1);
+        return dto;
+    }
+
+    @Test
+    @DisplayName("La matrícula acepta MI-#### y rechaza el formato viejo con P")
+    void matriculaMI() {
+        assertTrue(validator.validate(dtoConPlaca("MI-1079")).isEmpty());
+        assertTrue(validator.validate(dtoConPlaca("mi-2150")).isEmpty(), "En minúscula también; el servicio la guarda en mayúscula");
+        assertFalse(validator.validate(dtoConPlaca("P123-456")).isEmpty());
+        assertFalse(validator.validate(dtoConPlaca("MI1079")).isEmpty());
+        assertFalse(validator.validate(dtoConPlaca("MI-12")).isEmpty());
     }
 }

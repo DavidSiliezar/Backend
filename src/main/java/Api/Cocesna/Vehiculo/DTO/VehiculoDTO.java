@@ -9,7 +9,7 @@ public class VehiculoDTO {
     private Integer idVehiculo;
 
     @NotBlank(message = "La placa es obligatoria")
-    @Pattern(regexp = "^[A-Za-z0-9 -]{3,15}$", message = "La placa debe tener un formato válido salvadoreño")
+    @Pattern(regexp = "^[Mm][Ii]-[0-9]{3,6}$", message = "La matrícula debe tener el formato MI-1234")
     private String placa;
 
     @NotNull(message = "El año es obligatorio")

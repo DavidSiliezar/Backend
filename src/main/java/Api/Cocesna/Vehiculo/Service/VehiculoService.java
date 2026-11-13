@@ -143,7 +143,7 @@ public class VehiculoService {
     public VehiculoEntity convertirAEntity(@Valid VehiculoDTO jsonData) {
         if (jsonData == null) throw new IllegalArgumentException("El dato proporcionado no puede ser nulo");
         VehiculoEntity objEntity = new VehiculoEntity();
-        objEntity.setPlaca(jsonData.getPlaca());
+        objEntity.setPlaca(normalizarPlaca(jsonData.getPlaca()));
         objEntity.setAnio(jsonData.getAnio());
         objEntity.setKilometraje(jsonData.getKilometraje());
         objEntity.setNumerovin(jsonData.getNumerovin());
@@ -170,13 +170,29 @@ public class VehiculoService {
         }
     }
 
-    private static void aplicarPoliza(VehiculoEntity entidad, VehiculoDTO dto) {
-        if (dto.getPoliza() == null && dto.getAseguradora() == null) return;
-        String poliza = dto.getPoliza() == null ? "" : dto.getPoliza().trim();
-        String aseguradora = dto.getAseguradora() == null ? "" : dto.getAseguradora().trim();
-        if (!poliza.isEmpty() && aseguradora.isEmpty()) {
-            throw new IllegalArgumentException("Seleccione la aseguradora de la póliza");
+    /** Unica aseguradora de la flota. */
+    public static final String ASEGURADORA_UNICA = "ACSA";
+
+    private static final java.util.regex.Pattern PLACA = java.util.regex.Pattern.compile("^MI-[0-9]{3,6}$");
+
+    /** Matricula en mayuscula y sin espacios sobrantes (ej. "mi-1079 " -> "MI-1079"). */
+    static String normalizarPlaca(String placa) {
+        return placa == null ? null : placa.trim().toUpperCase();
+    }
+
+    static String validarPlaca(String placa) {
+        String p = normalizarPlaca(placa);
+        if (p == null || !PLACA.matcher(p).matches()) {
+            throw new IllegalArgumentException("La matrícula debe tener el formato MI-1234");
         }
+        return p;
+    }
+
+    private static void aplicarPoliza(VehiculoEntity entidad, VehiculoDTO dto) {
+        // Solo hay una aseguradora (ACSA): ya no se elige.
+        entidad.setAseguradora(ASEGURADORA_UNICA);
+        if (dto.getPoliza() == null) return;
+        String poliza = dto.getPoliza().trim();
         if (!poliza.isEmpty() && dto.getVencimientoPoliza() == null) {
             throw new IllegalArgumentException("Indique la fecha de vencimiento de la póliza");
         }
@@ -184,7 +200,6 @@ public class VehiculoService {
             validarVencimientoPoliza(entidad.getVencimientoPoliza(), dto.getVencimientoPoliza());
         }
         entidad.setPoliza(poliza.isEmpty() ? null : poliza.toUpperCase());
-        entidad.setAseguradora(aseguradora.isEmpty() ? null : aseguradora);
         entidad.setVencimientoPoliza(poliza.isEmpty() ? null : dto.getVencimientoPoliza());
     }
 
@@ -245,7 +260,7 @@ public class VehiculoService {
         VehiculoEntity entidad = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Vehículo no encontrado para actualizar con ID: " + id));
 
-        entidad.setPlaca(dto.getPlaca());
+        entidad.setPlaca(normalizarPlaca(dto.getPlaca()));
         entidad.setAnio(dto.getAnio());
         entidad.setKilometraje(dto.getKilometraje());
         entidad.setNumerovin(dto.getNumerovin());
@@ -311,7 +326,7 @@ public class VehiculoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Vehículo no encontrado para actualizar con ID: " + id));
 
         if (campos.containsKey("placa") && campos.get("placa") != null) {
-            entidad.setPlaca((String) campos.get("placa"));
+            entidad.setPlaca(validarPlaca((String) campos.get("placa")));
         }
         if (campos.containsKey("anio") && campos.get("anio") != null) {
             entidad.setAnio(Integer.valueOf(campos.get("anio").toString()));
