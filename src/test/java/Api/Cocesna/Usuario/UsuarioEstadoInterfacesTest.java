@@ -123,10 +123,10 @@ class UsuarioEstadoInterfacesTest {
         when(repo.findById(5)).thenReturn(Optional.of(u));
         when(repo.save(any(UsuarioEntity.class))).thenAnswer(i -> i.getArgument(0));
 
-        UsuarioDTO dto = service.actualizarInterfaces(5, List.of("mantenimiento", "talleres"));
+        UsuarioDTO dto = service.actualizarInterfaces(5, List.of("mantenimiento", "fallas"));
 
-        assertEquals(List.of("mantenimiento", "talleres", "inicio"), dto.getInterfaces());
-        assertEquals("mantenimiento,talleres,inicio", u.getInterfaces());
+        assertEquals(List.of("mantenimiento", "fallas", "inicio"), dto.getInterfaces());
+        assertEquals("mantenimiento,fallas,inicio", u.getInterfaces());
     }
 
     @Test
