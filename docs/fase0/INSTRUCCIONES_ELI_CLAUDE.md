@@ -1,9 +1,37 @@
 # Instrucciones para el Claude de Eli
 
-## Para Eli (lo primero que debes hacer, antes de abrir a tu Claude)
-- Haz `git fetch` en el repo `Backend` y lee `docs/fase0/INSTRUCCIONES_ELI_CLAUDE.md` en la rama `feature/fase0`.
-- Crea tu rama de trabajo desde ahí: `git checkout -b feature/eli-<tarea> origin/feature/fase0`. Haz lo mismo en `Frontend` y `AppMovil` cuando vayas a tocarlos.
-- **No corras el script 010** si usas la misma base que David: ya está aplicado.
+## ESTADO ACTUAL (13 nov) Y PLAN HASTA E6 — léelo primero
+**Hecho y ya unido a `feature/fase0`:** E1 (vales y combustible en dinero) y E2 (créditos y gasolineras fuera), más todo lo de David (D1 a D6: uso de vehículo, sitios, vehículos, GPS, flujo móvil). Scripts SQL ya aplicados en la base: 010, 010_B, 011 y 012 (no los vuelvas a correr).
+
+**Tu trabajo ahora: E3, E4, E5 y E6, en ese orden, hasta terminar E6.**
+
+### Paso 0 (antes de escribir código)
+En los repos `Backend`, `Frontend` y `AppMovil`, estando en la rama `Eli`:
+```
+git fetch origin
+git merge origin/feature/fase0
+```
+(en `Copias-COCESNA`: `git fetch origin && git merge origin/master`). `feature/fase0` ya contiene tu E1 y E2 más todo lo de David; si no la traes, vuelves a chocar con `vehiculos.controller.js`, `api.config.js` y las pantallas de inicio. Resuelve conflictos conservando lo de David en lo que él ya rehízo (vehículos, conductor en vivo, GPS, destino/llegada). Corre `mvn -o test` y revisa la sintaxis de los `.js` antes de seguir.
+
+### Cómo trabajar cada tarea
+1. Trabaja en la rama `Eli` y haz **commit y push al terminar cada tarea (E3, luego E4, luego E5, luego E6)** para que David pueda revisar a medida que avanzas. **Nunca a `master`** ni a `feature/fase0`: eso lo une David.
+2. SQL propio en `Copias-COCESNA/COCESNA_DATABASE/3_HISTORIAL_APLICADO/`, numerado desde **013** (`013_ELI_<tema>.sql`, `014_...`). Idempotente, estilo Oracle. **Regla aprendida:** si un bloque PL/SQL crea una columna y luego la usa en un `UPDATE`/`SELECT` estático, falla al compilar (ORA-00904). Separa en dos bloques o usa `EXECUTE IMMEDIATE`. No edites `COCESNA_DESPLIEGUE.sql`.
+3. Antes de dar una tarea por terminada: `mvn -o test` (suite completa, hoy 179 pruebas en verde), `node --check` de todos los `.js` tocados, y agrega o ajusta pruebas del backend de lo nuevo.
+4. Al cerrar cada tarea deja un resumen: archivos cambiados, scripts SQL que David debe ejecutar y qué quedó pendiente.
+
+### Asignaciones (importante para E3 y E6)
+No existe "vehículo asignado". **No uses `/api/asignaciones`** en nada nuevo; usa el uso abierto (`GET /api/usos/activo`, `/api/usos/activos`, y en la móvil `FleetUso.sincronizar()`). Lo que **todavía** usa asignaciones y te toca limpiar: `MantenimientoRecordatorioService` y el repositorio de `Registromantenimiento` (backend); `programacion.js`, `exportador.js` y `mantenimiento` (web); `mantenimiento-conductor.controller.js` y `Services/mantenimientos.js` (móvil). **Cuando termines E3 y E6 sin asignaciones, avisa a David**: él borra el módulo `Asignacionvehiculo` y la tabla. Tú no lo borres.
+
+### Decisiones abiertas (no te bloquees; usa esto por defecto)
+- Quién arma la lista de vales: cualquier técnico o admin pide; aprueba y firma un Administrador (o quien tenga `solicitudes_editar`).
+- Moneda de los vales: US$. Firma: dibujada en pantalla (ya implementada).
+- ACSA: sigue con responsable "Por definir" y teléfono `0000-0000` hasta que David dé los datos reales.
+
+### Detalle de lo que falta
+- **E3 – Mantenimiento:** recordatorios personalizables con periodicidad (mensual, trimestral, semestral, etc.) sin créditos; al programar un mantenimiento y elegir el vehículo, avisar a **todos los técnicos** (notificación + push); en correctivo de un solo paquete, subir una **imagen del reporte** de lo que le hicieron al vehículo (Cloudinary: `CloudinaryService`).
+- **E4 – Talleres con cotizaciones:** ya no es un solo taller; por cada mantenimiento se registran varias cotizaciones, se elige la más barata y se guarda cuál ganó (y por qué si no es la más barata). Quitar el CRUD de aseguradoras (solo existe ACSA).
+- **E5 – Permisos entre admins:** un admin decide si otro admin accede a todas las interfaces; en Trabajadores se define modo lectura o editable y se puede cambiar después; revisa si un admin puede cambiar sus propios permisos o los de otro (propón regla: nadie cambia sus propios permisos y siempre queda al menos un superadmin). Validar siempre en el backend, no solo ocultar botones. `InterfacesWeb.java` cambia.
+- **E6 – Excel, reportes y footer (al final):** exportar a `.xlsx` en el formato oficial de COCESNA: **una hoja por placa y por mes** con fecha, km salida, hora, conductor designado, viaje (de/a), km llegada, hora, firma, nivel de combustible y observaciones (modelo en `Copias-COCESNA/DOCUMENTOS/CONTROL DE SALIDA VEHICULOS COCESNA (2) ILO 2022.xls`; la bitácora general en `Control Uso de Vehiculos_2022.xls`). Los datos salen de `GET /api/usos` (filtros por vehículo, sitio y fechas). Además, reportes generales filtrables por sitio con kilometrajes, y el **footer** como componente compartido (cámbialo una sola vez y úsalo en todas las páginas).
 
 ---
 Eres el asistente de **Eli** en el proyecto de flota de COCESNA (Backend Spring Boot + Oracle, Frontend web, AppMovil). Eli trabaja junto a **David** (con su propio Claude). Cada uno tiene un grupo de tareas separado para no pisarse.
@@ -34,5 +62,5 @@ Trabaja cada una en su propia rama (`feature/eli-<tarea>`). Lista por prioridad:
 - **Asignaciones:** ya no existe "vehículo asignado". Al rehacer tus pantallas y servicios, **no uses `/api/asignaciones`**: usa el uso abierto (`GET /api/usos/activo`, `/api/usos/activos`, y en la móvil `FleetUso.sincronizar()`). Cuando termines E1, E2, E3 y E6, avisa a David para borrar el módulo de asignaciones (ver sección 4d del contrato).
 - Solo existen dos roles: `Administrador` y `Técnico de Mantenimiento`. No reintroduzcas "Conductor".
 - Backend: `mvn -o -q -DskipTests compile` debe pasar antes de dar algo por hecho. Corre los tests del módulo que toques.
-- Solo haz commit/push cuando Eli lo pida.
+- Commit y push **a la rama `Eli`** al terminar cada tarea (autorizado por Eli); nunca a `master` ni a `feature/fase0`.
 - Al terminar cada tarea, resume qué archivos cambiaste y qué quedó pendiente, para que Eli se lo pase a David.
