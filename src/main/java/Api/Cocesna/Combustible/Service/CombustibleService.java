@@ -39,6 +39,17 @@ public class CombustibleService {
         this.notificacionService = notificacionService;
     }
 
+    public static final String ESTACION_POR_DEFECTO = "Servicentro Puma Ilopango";
+
+    /** Las cargas se pagan con vales de $5, $10 y $20: el monto debe poder formarse con ellos (multiplo de $5). */
+    private void validarMontoEnVales(Double costo) {
+        if (costo == null || costo <= 0) return;
+        double resto = Math.abs(costo / 5.0 - Math.rint(costo / 5.0));
+        if (resto > 1e-6) {
+            throw new IllegalArgumentException("El monto debe ser múltiplo de $5, porque la carga se paga con vales de $5, $10 y $20");
+        }
+    }
+
     private void validarTipoCombustibleVehiculo(Api.Cocesna.Vehiculo.Entity.VehiculoEntity vehiculo, String tipoCarga) {
         if (vehiculo == null || tipoCarga == null || tipoCarga.isBlank()) {
             return;
@@ -61,7 +72,9 @@ public class CombustibleService {
         if (jsonData == null) {
             throw new IllegalArgumentException("El dato no puede ser nulo");
         }
+        validarMontoEnVales(jsonData.getCosto());
         CombustibleEntity entity = convertirAEntity(jsonData);
+        if (entity.getEstacion() == null || entity.getEstacion().isBlank()) entity.setEstacion(ESTACION_POR_DEFECTO);
         validarTipoCombustibleVehiculo(entity.getVehiculo(), entity.getTipocombustible());
         if (entity.getFechacarga() == null) {
             entity.setFechacarga(new Date());
