@@ -26,17 +26,40 @@ public class CombustibleService {
     private final Api.Cocesna.Usuario.Repository.UsuarioRepository usuarioRepo;
     private final CloudinaryService cloudinaryService;
     private final Api.Cocesna.Notificacion.Service.NotificacionService notificacionService;
+    private final Api.Cocesna.Vale.Repository.SolicitudValeRepository valeRepo;
 
     public CombustibleService(CombustibleRepository repo,
                               Api.Cocesna.Vehiculo.Repository.VehiculoRepository vehiculoRepo,
                               Api.Cocesna.Usuario.Repository.UsuarioRepository usuarioRepo,
                               CloudinaryService cloudinaryService,
-                              Api.Cocesna.Notificacion.Service.NotificacionService notificacionService) {
+                              Api.Cocesna.Notificacion.Service.NotificacionService notificacionService,
+                              Api.Cocesna.Vale.Repository.SolicitudValeRepository valeRepo) {
+        this.valeRepo = valeRepo;
         this.repo = repo;
         this.vehiculoRepo = vehiculoRepo;
         this.usuarioRepo = usuarioRepo;
         this.cloudinaryService = cloudinaryService;
         this.notificacionService = notificacionService;
+    }
+
+    /** Saldo en $ de vales aprobados que la placa todavia no ha cargado. */
+    @Transactional(readOnly = true)
+    public double saldoVales(Integer idVehiculo) {
+        if (idVehiculo == null) return 0;
+        java.util.Date desde = valeRepo.primeraAprobacion(idVehiculo);
+        if (desde == null) return 0;
+        java.math.BigDecimal aprobado = valeRepo.aprobadoPorVehiculo(idVehiculo);
+        Double gastado = repo.gastadoDesde(idVehiculo, desde);
+        double saldo = (aprobado == null ? 0 : aprobado.doubleValue()) - (gastado == null ? 0 : gastado);
+        return Math.max(0, Math.round(saldo * 100.0) / 100.0);
+    }
+
+    private void validarSaldoVales(Integer idVehiculo, Double costo) {
+        if (idVehiculo == null || costo == null || costo <= 0) return;
+        double saldo = saldoVales(idVehiculo);
+        if (costo > saldo + 1e-6) {
+            throw new IllegalArgumentException("La carga de $" + costo + " excede el saldo de vales aprobados de la placa ($" + saldo + "). Solicita más vales o reduce el monto");
+        }
     }
 
     public static final String ESTACION_POR_DEFECTO = "Servicentro Puma Ilopango";
@@ -73,6 +96,7 @@ public class CombustibleService {
             throw new IllegalArgumentException("El dato no puede ser nulo");
         }
         validarMontoEnVales(jsonData.getCosto());
+        validarSaldoVales(jsonData.getFkVehiculo(), jsonData.getCosto());
         CombustibleEntity entity = convertirAEntity(jsonData);
         entity.setEstacion(ESTACION_POR_DEFECTO);
         validarTipoCombustibleVehiculo(entity.getVehiculo(), entity.getTipocombustible());

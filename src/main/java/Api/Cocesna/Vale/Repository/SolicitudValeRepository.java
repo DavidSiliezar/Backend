@@ -19,4 +19,12 @@ public interface SolicitudValeRepository extends JpaRepository<SolicitudValeEnti
     List<SolicitudValeEntity> delUsuario(@Param("idUsuario") Integer idUsuario);
 
     long countByEstado(String estado);
+
+    /** Total en $ de vales aprobados para una placa. */
+    @Query("SELECT COALESCE(SUM(d.total), 0) FROM SolicitudValeDetalleEntity d WHERE d.vehiculo.idVehiculo = :id AND d.solicitud.estado = 'Aprobada'")
+    java.math.BigDecimal aprobadoPorVehiculo(@Param("id") Integer idVehiculo);
+
+    /** Fecha desde la que cuentan las cargas contra los vales de la placa. */
+    @Query("SELECT MIN(COALESCE(d.solicitud.fechaResolucion, d.solicitud.fechaSolicitud)) FROM SolicitudValeDetalleEntity d WHERE d.vehiculo.idVehiculo = :id AND d.solicitud.estado = 'Aprobada'")
+    java.util.Date primeraAprobacion(@Param("id") Integer idVehiculo);
 }

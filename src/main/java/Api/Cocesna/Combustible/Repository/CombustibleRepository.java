@@ -21,6 +21,9 @@ public interface CombustibleRepository extends JpaRepository<CombustibleEntity, 
     @EntityGraph(attributePaths = {"vehiculo", "usuario"})
     Optional<CombustibleEntity> findById(Integer id);
 
+    @Query("SELECT COALESCE(SUM(c.costo), 0) FROM CombustibleEntity c WHERE c.vehiculo.idVehiculo = :id AND c.fechacarga >= :desde AND (c.estado IS NULL OR c.estado <> 'Rechazado')")
+    Double gastadoDesde(@Param("id") Integer idVehiculo, @Param("desde") java.util.Date desde);
+
     @Modifying
     @Query("DELETE FROM CombustibleEntity c WHERE c.vehiculo.idVehiculo = :idVehiculo")
     void deleteByVehiculoId(@Param("idVehiculo") Integer idVehiculo);

@@ -26,6 +26,7 @@ class CombustibleTipoVehiculoTest {
     private VehiculoRepository vehiculoRepo;
     private UsuarioRepository usuarioRepo;
     private CombustibleService service;
+    private Api.Cocesna.Vale.Repository.SolicitudValeRepository valeRepo;
     private VehiculoEntity vehiculo;
 
     @BeforeEach
@@ -33,8 +34,12 @@ class CombustibleTipoVehiculoTest {
         repo = mock(CombustibleRepository.class);
         vehiculoRepo = mock(VehiculoRepository.class);
         usuarioRepo = mock(UsuarioRepository.class);
+        valeRepo = mock(Api.Cocesna.Vale.Repository.SolicitudValeRepository.class);
+        when(valeRepo.primeraAprobacion(7)).thenReturn(new java.util.Date(0));
+        when(valeRepo.aprobadoPorVehiculo(7)).thenReturn(java.math.BigDecimal.valueOf(500));
+        when(repo.gastadoDesde(any(), any())).thenReturn(0.0);
         service = new CombustibleService(repo, vehiculoRepo, usuarioRepo, mock(CloudinaryService.class),
-                mock(Api.Cocesna.Notificacion.Service.NotificacionService.class));
+                mock(Api.Cocesna.Notificacion.Service.NotificacionService.class), valeRepo);
 
         vehiculo = new VehiculoEntity();
         vehiculo.setIdVehiculo(7);

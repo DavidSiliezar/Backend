@@ -45,7 +45,12 @@ public class CombustibleController {
     }
 
     @PreAuthorize("isAuthenticated()")
+    @GetMapping("/saldo-vales/{idVehiculo}")
+    public ResponseEntity<ApiResponse<Double>> saldoVales(@PathVariable Integer idVehiculo) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Saldo de vales", service.saldoVales(idVehiculo)));
+    }
 
+    @PreAuthorize("isAuthenticated()")
     @GetMapping
     public ResponseEntity<ApiResponse<List<CombustibleDTO>>> obtenerTodos() {
         List<CombustibleDTO> listaDTO = service.listarTodos();
