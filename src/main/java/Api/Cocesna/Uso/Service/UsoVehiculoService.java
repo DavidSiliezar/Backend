@@ -101,6 +101,14 @@ public class UsoVehiculoService {
                 .map(this::aDTO).orElse(null);
     }
 
+    /** Historial propio (destinos recientes) del usuario autenticado. */
+    public List<UsoDTO> misUsos(String correo, int limite) {
+        UsuarioEntity u = usuario(correo);
+        int tope = Math.max(1, Math.min(limite, 100));
+        return repo.findDistinctByConductores_Usuario_IdUsuarioOrderByFechaSalidaDesc(u.getIdUsuario()).stream()
+                .limit(tope).map(this::aDTO).collect(Collectors.toList());
+    }
+
     public UsoDTO obtener(Integer id) {
         return aDTO(repo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Uso no encontrado con ID: " + id)));
     }

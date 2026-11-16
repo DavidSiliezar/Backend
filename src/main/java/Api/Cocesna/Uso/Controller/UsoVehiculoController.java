@@ -66,6 +66,12 @@ public class UsoVehiculoController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.activoDeUsuario(authentication.getName())));
     }
 
+    /** Destinos recientes del usuario autenticado (historial de la movil). */
+    @GetMapping("/mis-usos")
+    public ResponseEntity<ApiResponse<List<UsoDTO>>> misUsos(@RequestParam(defaultValue = "30") int limite, Authentication authentication) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.misUsos(authentication.getName(), limite)));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<UsoDTO>> obtener(@PathVariable Integer id) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Dato encontrado", service.obtener(id)));

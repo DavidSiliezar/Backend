@@ -29,6 +29,10 @@ public interface UsoVehiculoRepository extends JpaRepository<UsoVehiculoEntity, 
     @EntityGraph(attributePaths = {"vehiculo", "sitio", "conductores", "conductores.usuario"})
     List<UsoVehiculoEntity> findAllByOrderByFechaSalidaDesc();
 
+    /** Salidas en las que participo un usuario, mas reciente primero. */
+    @EntityGraph(attributePaths = {"vehiculo", "sitio", "conductores", "conductores.usuario"})
+    List<UsoVehiculoEntity> findDistinctByConductores_Usuario_IdUsuarioOrderByFechaSalidaDesc(Integer idUsuario);
+
     /** Uso abierto de un usuario (para mostrar su ficha de vehiculo en la movil). */
     @EntityGraph(attributePaths = {"vehiculo", "sitio", "conductores", "conductores.usuario"})
     Optional<UsoVehiculoEntity> findFirstByConductores_Usuario_IdUsuarioAndEstado(Integer idUsuario, String estado);
