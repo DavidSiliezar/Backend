@@ -289,10 +289,19 @@ public class UsoVehiculoService {
 
     private String nivelValido(String nivel) {
         String n = nivel == null ? "" : nivel.trim().toUpperCase();
-        if (!NIVELES.contains(n)) {
-            throw new IllegalArgumentException("El nivel de combustible debe ser E, 1/4, 1/2, 3/4 o F.");
+        switch (n) {
+            case "E": return "0";
+            case "1/4": return "25";
+            case "1/2": return "50";
+            case "3/4": return "75";
+            case "F": return "100";
+            default: break;
         }
-        return n;
+        try {
+            int p = Integer.parseInt(n);
+            if (p >= 0 && p <= 100) return String.valueOf(p);
+        } catch (NumberFormatException ignorada) { /* cae al error */ }
+        throw new IllegalArgumentException("El nivel de combustible debe ser un porcentaje entre 0 y 100.");
     }
 
     private String limpiar(String texto) {
