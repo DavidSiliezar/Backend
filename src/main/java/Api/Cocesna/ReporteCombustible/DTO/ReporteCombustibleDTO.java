@@ -31,9 +31,9 @@ public final class ReporteCombustibleDTO {
     /** Una hoja del Excel (puede reunir varios sitios, como Torre y DVOR). */
     public record HojaSitios(String hoja, List<SitioReporte> sitios, Double total) {}
 
-    public record LineaLiquidacion(String sitio, String centroCosto, Double monto) {}
+    public record LineaLiquidacion(Integer idSitio, String sitio, String centroCosto, Double monto) {}
 
-    public record LineaSap(int numero, String nombre, String cuentaContable, String centroCosto, Double valor,
+    public record LineaSap(int numero, Integer idSitio, String nombre, String cuentaContable, String centroCosto, Double valor,
                            String tipo) {}
 
     public record Sitios(String mes, List<HojaSitios> hojas, List<LineaLiquidacion> liquidacion,

@@ -355,12 +355,12 @@ public class ReporteCombustibleService {
                 .collect(Collectors.toList());
 
         List<LineaLiquidacion> liquidacion = reportes.stream()
-                .map(r -> new LineaLiquidacion(r.nombre(), r.centroCosto(), r.total())).collect(Collectors.toList());
+                .map(r -> new LineaLiquidacion(r.idSitio(), r.nombre(), r.centroCosto(), r.total())).collect(Collectors.toList());
         List<LineaSap> sap = new ArrayList<>();
         int n = 1;
         double totalHaber = 0;
         for (SitioReporte r : reportes) {
-            sap.add(new LineaSap(n++, r.nombre(), r.cuentaContable(), r.centroCosto(), r.total(), "Debe"));
+            sap.add(new LineaSap(n++, r.idSitio(), r.nombre(), r.cuentaContable(), r.centroCosto(), r.total(), "Debe"));
             totalHaber += r.total();
         }
         return new Sitios(mes.toString(), hojasDto, liquidacion, sap, cuentaHaber, r4(totalHaber), advertencias);
