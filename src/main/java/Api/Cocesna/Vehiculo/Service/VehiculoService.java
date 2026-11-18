@@ -112,6 +112,7 @@ public class VehiculoService {
         objDTO.setPlaca(entitySave.getPlaca());
         objDTO.setAnio(entitySave.getAnio());
         objDTO.setKilometraje(entitySave.getKilometraje());
+        objDTO.setRendimientoManual(entitySave.getRendimientoManual());
         objDTO.setNumerovin(entitySave.getNumerovin());
         objDTO.setTipoCombustible(entitySave.getTipocombustible());
         objDTO.setAseguradora(entitySave.getAseguradora());
@@ -142,6 +143,7 @@ public class VehiculoService {
         objEntity.setPlaca(normalizarPlaca(jsonData.getPlaca()));
         objEntity.setAnio(jsonData.getAnio());
         objEntity.setKilometraje(jsonData.getKilometraje());
+        objEntity.setRendimientoManual(jsonData.getRendimientoManual());
         objEntity.setNumerovin(jsonData.getNumerovin());
         objEntity.setTipocombustible(jsonData.getTipoCombustible());
         aplicarPoliza(objEntity, jsonData);
@@ -258,6 +260,7 @@ public class VehiculoService {
         entidad.setPlaca(normalizarPlaca(dto.getPlaca()));
         entidad.setAnio(dto.getAnio());
         entidad.setKilometraje(dto.getKilometraje());
+        entidad.setRendimientoManual(dto.getRendimientoManual());
         entidad.setNumerovin(dto.getNumerovin());
         if (dto.getTipoCombustible() != null && !dto.getTipoCombustible().isBlank()) {
             entidad.setTipocombustible(dto.getTipoCombustible());

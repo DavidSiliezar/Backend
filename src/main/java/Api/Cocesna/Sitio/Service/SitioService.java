@@ -38,6 +38,7 @@ public class SitioService {
         SitioEntity s = new SitioEntity();
         s.setNombre(nombre);
         s.setActivo(dto.getActivo() == null || dto.getActivo() ? 1 : 0);
+        aplicarReporte(s, dto);
         return aDTO(repo.save(s));
     }
 
@@ -51,6 +52,7 @@ public class SitioService {
         }
         s.setNombre(nombre);
         if (dto.getActivo() != null) s.setActivo(dto.getActivo() ? 1 : 0);
+        aplicarReporte(s, dto);
         return aDTO(repo.save(s));
     }
 
@@ -64,6 +66,19 @@ public class SitioService {
         repo.delete(s);
     }
 
+    /** Datos del reporte de combustible / SAP; vacio equivale a "sin dato". */
+    private void aplicarReporte(SitioEntity s, SitioDTO dto) {
+        s.setCuentaContable(vacioANulo(dto.getCuentaContable()));
+        s.setCentroCosto(vacioANulo(dto.getCentroCosto()));
+        s.setHojaReporte(vacioANulo(dto.getHojaReporte()));
+        s.setOrdenReporte(dto.getOrdenReporte());
+    }
+
+    private String vacioANulo(String texto) {
+        String t = limpiar(texto);
+        return t.isEmpty() ? null : t;
+    }
+
     private String limpiar(String texto) {
         return texto == null ? "" : texto.trim().replaceAll("\\s+", " ");
     }
@@ -73,6 +88,10 @@ public class SitioService {
         dto.setIdSitio(s.getIdSitio());
         dto.setNombre(s.getNombre());
         dto.setActivo(s.getActivo() != null && s.getActivo() == 1);
+        dto.setCuentaContable(s.getCuentaContable());
+        dto.setCentroCosto(s.getCentroCosto());
+        dto.setHojaReporte(s.getHojaReporte());
+        dto.setOrdenReporte(s.getOrdenReporte());
         return dto;
     }
 }

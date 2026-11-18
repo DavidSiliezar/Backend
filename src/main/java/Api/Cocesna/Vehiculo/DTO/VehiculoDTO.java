@@ -21,6 +21,10 @@ public class VehiculoDTO {
     @DecimalMin(value = "0.0", message = "El kilometraje debe ser mayor o igual a 0")
     private Double kilometraje;
 
+    @jakarta.validation.constraints.DecimalMin(value = "0.01", message = "El rendimiento debe ser mayor a 0")
+    @jakarta.validation.constraints.DecimalMax(value = "999.99", message = "El rendimiento no puede superar 999.99 km por galon")
+    private Double rendimientoManual;
+
     @NotBlank(message = "El número VIN es obligatorio")
     @Pattern(regexp = "^[A-Za-z0-9]{11,17}$", message = "El número VIN debe contener entre 11 y 17 caracteres alfanuméricos")
     private String numerovin;

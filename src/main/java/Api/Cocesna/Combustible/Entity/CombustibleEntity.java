@@ -22,6 +22,10 @@ public class CombustibleEntity {
     @Column(name = "COSTO", nullable = false)
     private Double costo;
 
+    /** Kilometraje del tablero al cargar (sirve para medir km entre cargas). */
+    @Column(name = "KM_ODOMETRO")
+    private Double kmOdometro;
+
     @Column(name = "IMAGENFACTURA", nullable = false, length = 250)
     private String imagenfactura;
 

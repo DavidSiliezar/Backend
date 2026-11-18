@@ -23,6 +23,20 @@ public class SitioEntity {
     @Column(name = "ACTIVO", nullable = false)
     private Integer activo = 1;
 
+    /** Datos para el SAP y el reporte de combustible por sitio. */
+    @Column(name = "CUENTA_CONTABLE", length = 20)
+    private String cuentaContable;
+
+    @Column(name = "CENTRO_COSTO", length = 20)
+    private String centroCosto;
+
+    /** Hoja del Excel de combustible a la que pertenece (Torre y DVOR comparten hoja). */
+    @Column(name = "HOJA_REPORTE", length = 60)
+    private String hojaReporte;
+
+    @Column(name = "ORDEN_REPORTE")
+    private Integer ordenReporte;
+
     @Temporal(TemporalType.TIMESTAMP)
     @Column(name = "FECHA_CREACION", nullable = false)
     private Date fechaCreacion = new Date();

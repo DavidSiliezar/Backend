@@ -164,6 +164,9 @@ public class CombustibleService {
         objEntity.setEstado(jsonData.getEstado() != null ? jsonData.getEstado() : "Aprobado");
         objEntity.setMotivoRechazo(jsonData.getMotivoRechazo());
         objEntity.setEstacion(jsonData.getEstacion());
+        if (jsonData.getKilometrajeVehiculo() != null && jsonData.getKilometrajeVehiculo() > 0) {
+            objEntity.setKmOdometro(jsonData.getKilometrajeVehiculo());
+        }
 
         if (jsonData.getFkVehiculo() != null) {
             objEntity.setVehiculo(vehiculoRepo.getReferenceById(jsonData.getFkVehiculo()));

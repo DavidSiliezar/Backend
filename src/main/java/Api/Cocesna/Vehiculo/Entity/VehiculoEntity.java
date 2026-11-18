@@ -33,6 +33,10 @@ public class VehiculoEntity {
     @Column(name = "KILOMETRAJE", nullable = false)
     private Double kilometraje;
 
+    /** Km por galon fijado a mano (opcional). Si es null el rendimiento se calcula con las cargas. */
+    @Column(name = "RENDIMIENTO_MANUAL")
+    private Double rendimientoManual;
+
     @Column(name = "NUMEROVIN", nullable = false, unique = true, length = 17)
     private String numerovin;
 

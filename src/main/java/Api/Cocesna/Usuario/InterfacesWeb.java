@@ -25,7 +25,7 @@ public final class InterfacesWeb {
             "accidentes", "fallas", "solicitudes", "reportes");
 
     /** Pantallas que solo puede tener un Administrador. */
-    public static final List<String> SOLO_ADMIN = List.of("trabajadores", "sitios");
+    public static final List<String> SOLO_ADMIN = List.of("trabajadores", "sitios", "facturas");
 
     /** Permiso extra de "solicitudes": aprobar, rechazar y eliminar solicitudes de vales. */
     public static final String SOLICITUDES_EDITAR = "solicitudes_editar";
