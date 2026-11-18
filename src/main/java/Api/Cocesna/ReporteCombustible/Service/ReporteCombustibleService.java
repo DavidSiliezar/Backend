@@ -1,0 +1,368 @@
+package Api.Cocesna.ReporteCombustible.Service;
+
+import Api.Cocesna.Combustible.Entity.CombustibleEntity;
+import Api.Cocesna.Combustible.Repository.CombustibleRepository;
+import Api.Cocesna.Factura.Entity.FacturaCombustibleEntity;
+import Api.Cocesna.Factura.Repository.FacturaCombustibleRepository;
+import Api.Cocesna.ReporteCombustible.DTO.ReporteCombustibleDTO.*;
+import Api.Cocesna.Sitio.Entity.SitioEntity;
+import Api.Cocesna.Uso.Entity.UsoVehiculoEntity;
+import Api.Cocesna.Uso.Repository.UsoVehiculoRepository;
+import Api.Cocesna.Vehiculo.Entity.VehiculoEntity;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * Calculos para los Excel de combustible de administracion.
+ *
+ * <ul>
+ *   <li><b>Medicion</b> (por vehiculo): cada factura es un llenado. Los km de ese llenado van del odometro de esa carga
+ *       al odometro de la siguiente (o, si es la ultima, al ultimo km conocido). Un llenado pertenece al mes en que
+ *       termina. Rendimiento = km / galones.</li>
+ *   <li><b>Hojas por sitio</b>: cada salida cerrada es un viaje; galones = km / rendimiento del vehiculo en el mes;
+ *       valor = galones x precio por galon (con impuestos) de la ultima factura vigente a esa fecha.</li>
+ *   <li><b>Cuadre</b>: km de las salidas contra km medidos por odometro en la misma ventana.</li>
+ * </ul>
+ */
+@Service
+@Transactional(readOnly = true)
+public class ReporteCombustibleService {
+
+    private static final ZoneId ZONA = ZoneId.systemDefault();
+
+    private final FacturaCombustibleRepository facturaRepo;
+    private final CombustibleRepository combustibleRepo;
+    private final UsoVehiculoRepository usoRepo;
+    private final double toleranciaKm;
+    private final String cuentaHaber;
+
+    public ReporteCombustibleService(FacturaCombustibleRepository facturaRepo, CombustibleRepository combustibleRepo,
+                                     UsoVehiculoRepository usoRepo,
+                                     @Value("${combustible.cuadre.tolerancia-km:10}") double toleranciaKm,
+                                     @Value("${combustible.sap.cuenta-haber:1330000004}") String cuentaHaber) {
+        this.facturaRepo = facturaRepo;
+        this.combustibleRepo = combustibleRepo;
+        this.usoRepo = usoRepo;
+        this.toleranciaKm = toleranciaKm;
+        this.cuentaHaber = cuentaHaber;
+    }
+
+    // ------------------------------------------------------------------ datos base
+
+    /** Un llenado ya con sus km: odometro al cargar y odometro del siguiente llenado. */
+    private record Llenado(FacturaCombustibleEntity factura, Double kmInicio, Double kmFinal, LocalDate fin,
+                           boolean parcial) {
+        double galones() { return factura.getGalones().doubleValue(); }
+        Double kmTotal() { return (kmInicio == null || kmFinal == null || kmFinal < kmInicio) ? null : kmFinal - kmInicio; }
+    }
+
+    private record Datos(Map<Integer, List<FacturaCombustibleEntity>> facturasPorVehiculo,
+                         Map<Integer, List<CombustibleEntity>> cargasPorVehiculo,
+                         Map<Integer, List<UsoVehiculoEntity>> usosPorVehiculo) {}
+
+    private Datos cargarDatos() {
+        Map<Integer, List<FacturaCombustibleEntity>> f = new LinkedHashMap<>();
+        for (FacturaCombustibleEntity x : facturaRepo.filtrar(null, null, null)) {
+            f.computeIfAbsent(x.getVehiculo().getIdVehiculo(), k -> new ArrayList<>()).add(x);
+        }
+        f.values().forEach(l -> l.sort(Comparator.comparing(FacturaCombustibleEntity::getFechaEmision)
+                .thenComparing(FacturaCombustibleEntity::getIdFactura)));
+        Map<Integer, List<CombustibleEntity>> c = new HashMap<>();
+        for (CombustibleEntity x : combustibleRepo.conOdometro()) {
+            if (x.getVehiculo() == null) continue;
+            c.computeIfAbsent(x.getVehiculo().getIdVehiculo(), k -> new ArrayList<>()).add(x);
+        }
+        Map<Integer, List<UsoVehiculoEntity>> u = new HashMap<>();
+        for (UsoVehiculoEntity x : usoRepo.findAllByOrderByFechaSalidaDesc()) {
+            u.computeIfAbsent(x.getVehiculo().getIdVehiculo(), k -> new ArrayList<>()).add(x);
+        }
+        return new Datos(f, c, u);
+    }
+
+    private static LocalDate dia(Date d) {
+        return d == null ? null : d.toInstant().atZone(ZONA).toLocalDate();
+    }
+
+    /** Odometro del llenado: la carga de esa placa del mismo dia (+-1) con odometro; si hay varias, la mayor. */
+    static Double odometroDe(FacturaCombustibleEntity f, List<CombustibleEntity> cargas) {
+        if (cargas == null) return null;
+        Double mejor = null;
+        for (CombustibleEntity c : cargas) {
+            LocalDate d = dia(c.getFechacarga());
+            if (d == null || c.getKmOdometro() == null) continue;
+            long dif = Math.abs(ChronoUnit.DAYS.between(f.getFechaEmision(), d));
+            if (dif <= 1 && (mejor == null || c.getKmOdometro() > mejor)) mejor = c.getKmOdometro();
+        }
+        return mejor;
+    }
+
+    /** Ultimo km conocido del vehiculo hasta esa fecha (salidas y llegadas); si no hay, el kilometraje actual. */
+    static Double kmAl(VehiculoEntity v, LocalDate fecha, List<UsoVehiculoEntity> usos) {
+        Double mejor = null;
+        LocalDate fechaMejor = null;
+        if (usos != null) {
+            for (UsoVehiculoEntity u : usos) {
+                LocalDate fl = dia(u.getFechaLlegada());
+                if (fl != null && u.getKmLlegada() != null && !fl.isAfter(fecha) && (fechaMejor == null || fl.isAfter(fechaMejor)
+                        || (fl.isEqual(fechaMejor) && u.getKmLlegada() > mejor))) {
+                    mejor = u.getKmLlegada().doubleValue();
+                    fechaMejor = fl;
+                }
+            }
+        }
+        return mejor != null ? mejor : v.getKilometraje();
+    }
+
+    private List<Llenado> llenados(List<FacturaCombustibleEntity> facturas, Datos datos, LocalDate hoy, LocalDate limiteAbierto) {
+        List<Llenado> r = new ArrayList<>();
+        for (int i = 0; i < facturas.size(); i++) {
+            FacturaCombustibleEntity f = facturas.get(i);
+            Integer idV = f.getVehiculo().getIdVehiculo();
+            Double ini = odometroDe(f, datos.cargasPorVehiculo().get(idV));
+            if (i + 1 < facturas.size()) {
+                FacturaCombustibleEntity sig = facturas.get(i + 1);
+                Double fin = odometroDe(sig, datos.cargasPorVehiculo().get(idV));
+                r.add(new Llenado(f, ini, fin, sig.getFechaEmision(), false));
+            } else {
+                LocalDate fin = limiteAbierto.isAfter(hoy) ? hoy : limiteAbierto;
+                if (fin.isBefore(f.getFechaEmision())) fin = f.getFechaEmision();
+                r.add(new Llenado(f, ini, kmAl(f.getVehiculo(), fin, datos.usosPorVehiculo().get(idV)), fin, true));
+            }
+        }
+        return r;
+    }
+
+    private static Double r4(Double v) {
+        return v == null ? null : Math.round(v * 10000.0) / 10000.0;
+    }
+
+    private static double d(java.math.BigDecimal b) {
+        return b == null ? 0 : b.doubleValue();
+    }
+
+    // ------------------------------------------------------------------ medicion
+
+    public Medicion medicion(YearMonth mes) {
+        Datos datos = cargarDatos();
+        LocalDate hoy = LocalDate.now();
+        List<MedicionVehiculo> resultado = new ArrayList<>();
+        for (List<FacturaCombustibleEntity> facturas : datos.facturasPorVehiculo().values()) {
+            VehiculoEntity v = facturas.get(0).getVehiculo();
+            List<Llenado> todos = llenados(facturas, datos, hoy, mes.atEndOfMonth());
+            List<FilaMedicion> filas = new ArrayList<>();
+            double cupones = 0, fovial = 0, cotrans = 0, galones = 0, km = 0, galonesConKm = 0;
+            for (Llenado l : todos) {
+                if (!YearMonth.from(l.fin()).equals(mes)) continue;
+                FacturaCombustibleEntity f = l.factura();
+                Double kmT = l.kmTotal();
+                Double rend = (kmT != null && f.getGalones().signum() > 0) ? kmT / l.galones() : null;
+                double precioImp = f.getGalones().signum() > 0 ? d(f.getTotal()) / l.galones() : 0;
+                filas.add(new FilaMedicion(f.getIdFactura(), f.getNumeroFactura(), f.getFechaEmision(), d(f.getTotal()),
+                        d(f.getPrecioGalon()), d(f.getFovial()), d(f.getCotrans()), l.galones(), r4(precioImp),
+                        l.kmInicio(), l.kmFinal(), kmT, r4(rend), kmT != null, l.parcial()));
+                cupones += d(f.getTotal());
+                fovial += d(f.getFovial());
+                cotrans += d(f.getCotrans());
+                galones += l.galones();
+                if (kmT != null) { km += kmT; galonesConKm += l.galones(); }
+            }
+            if (filas.isEmpty()) continue;
+            Double rend = galonesConKm > 0 ? km / galonesConKm : null;
+            Double manual = v.getRendimientoManual();
+            resultado.add(new MedicionVehiculo(v.getIdVehiculo(), v.getPlaca(), filas, r4(cupones), r4(fovial), r4(cotrans),
+                    r4(galones), r4(km), r4(rend), manual, manual != null ? manual : r4(rend),
+                    galones > 0 ? r4(cupones / galones) : null));
+        }
+        resultado.sort(Comparator.comparing(MedicionVehiculo::placa, Comparator.nullsLast(String::compareToIgnoreCase)));
+        return new Medicion(mes.toString(), resultado);
+    }
+
+    // ------------------------------------------------------------------ rendimiento por periodo
+
+    public List<FilaRendimiento> rendimiento(String periodo, LocalDate fecha) {
+        LocalDate[] ventana = ventana(periodo, fecha);
+        LocalDate desde = ventana[0], hasta = ventana[1];            // [desde, hasta)
+        Datos datos = cargarDatos();
+        LocalDate hoy = LocalDate.now();
+        List<FilaRendimiento> res = new ArrayList<>();
+        for (List<FacturaCombustibleEntity> facturas : datos.facturasPorVehiculo().values()) {
+            VehiculoEntity v = facturas.get(0).getVehiculo();
+            double km = 0, gal = 0;
+            for (Llenado l : llenados(facturas, datos, hoy, hoy)) {
+                Double kmT = l.kmTotal();
+                if (kmT == null) continue;
+                LocalDate ini = l.factura().getFechaEmision(), fin = l.fin();
+                long dias = Math.max(1, ChronoUnit.DAYS.between(ini, fin));
+                LocalDate a = ini.isAfter(desde) ? ini : desde;
+                LocalDate b = fin.isBefore(hasta) ? fin : hasta;
+                long solape = ChronoUnit.DAYS.between(a, b);
+                if (solape <= 0) continue;
+                double fraccion = Math.min(1.0, (double) solape / dias);
+                km += kmT * fraccion;
+                gal += l.galones() * fraccion;
+            }
+            Double manual = v.getRendimientoManual();
+            if (gal <= 0 && manual == null) continue;
+            Double rend = manual != null ? manual : (gal > 0 ? km / gal : null);
+            res.add(new FilaRendimiento(v.getIdVehiculo(), v.getPlaca(), r4(km), r4(gal), r4(rend), manual != null));
+        }
+        res.sort(Comparator.comparing(FilaRendimiento::placa, Comparator.nullsLast(String::compareToIgnoreCase)));
+        return res;
+    }
+
+    static LocalDate[] ventana(String periodo, LocalDate f) {
+        String p = periodo == null ? "mes" : periodo.trim().toLowerCase();
+        switch (p) {
+            case "dia": return new LocalDate[]{f, f.plusDays(1)};
+            case "semana": {
+                LocalDate lunes = f.with(DayOfWeek.MONDAY);
+                return new LocalDate[]{lunes, lunes.plusDays(7)};
+            }
+            case "trimestre": {
+                int mesInicio = ((f.getMonthValue() - 1) / 3) * 3 + 1;
+                LocalDate ini = LocalDate.of(f.getYear(), mesInicio, 1);
+                return new LocalDate[]{ini, ini.plusMonths(3)};
+            }
+            case "anio": case "año": return new LocalDate[]{LocalDate.of(f.getYear(), 1, 1), LocalDate.of(f.getYear() + 1, 1, 1)};
+            case "mes": return new LocalDate[]{f.withDayOfMonth(1), f.withDayOfMonth(1).plusMonths(1)};
+            default: throw new IllegalArgumentException("Periodo no valido: use dia, semana, mes, trimestre o anio");
+        }
+    }
+
+    // ------------------------------------------------------------------ cuadre
+
+    public List<FilaCuadre> cuadre(YearMonth mes) {
+        Datos datos = cargarDatos();
+        LocalDate hoy = LocalDate.now();
+        Set<Integer> vehiculos = new TreeSet<>(datos.facturasPorVehiculo().keySet());
+        datos.usosPorVehiculo().forEach((id, usos) -> {
+            if (usos.stream().anyMatch(u -> u.getFechaSalida() != null && YearMonth.from(dia(u.getFechaSalida())).equals(mes))) vehiculos.add(id);
+        });
+        List<FilaCuadre> res = new ArrayList<>();
+        for (Integer id : vehiculos) {
+            List<FacturaCombustibleEntity> facturas = datos.facturasPorVehiculo().getOrDefault(id, List.of());
+            List<UsoVehiculoEntity> usos = datos.usosPorVehiculo().getOrDefault(id, List.of());
+            VehiculoEntity v = !facturas.isEmpty() ? facturas.get(0).getVehiculo() : usos.get(0).getVehiculo();
+
+            double kmCargas = 0;
+            LocalDate ventanaDesde = null, ventanaHasta = null;
+            int nFacturas = 0;
+            for (Llenado l : llenados(facturas, datos, hoy, mes.atEndOfMonth())) {
+                if (!YearMonth.from(l.fin()).equals(mes) || l.kmTotal() == null) continue;
+                kmCargas += l.kmTotal();
+                nFacturas++;
+                LocalDate ini = l.factura().getFechaEmision();
+                if (ventanaDesde == null || ini.isBefore(ventanaDesde)) ventanaDesde = ini;
+                if (ventanaHasta == null || l.fin().isAfter(ventanaHasta)) ventanaHasta = l.fin();
+            }
+            int nCargas = 0;
+            for (CombustibleEntity c : datos.cargasPorVehiculo().getOrDefault(id, List.of())) {
+                LocalDate dc = dia(c.getFechacarga());
+                if (dc != null && YearMonth.from(dc).equals(mes)) nCargas++;
+            }
+            double kmSalidas = 0;
+            if (ventanaDesde != null) {
+                for (UsoVehiculoEntity u : usos) {
+                    LocalDate ds = dia(u.getFechaSalida());
+                    if (ds == null || u.getKmLlegada() == null || ds.isBefore(ventanaDesde) || ds.isAfter(ventanaHasta)) continue;
+                    kmSalidas += Math.max(0, u.getKmLlegada() - u.getKmSalida());
+                }
+            }
+            if (ventanaDesde == null) {
+                res.add(new FilaCuadre(id, v.getPlaca(), null, null, null, toleranciaKm, "SIN_DATOS", nCargas, nFacturas));
+                continue;
+            }
+            double dif = kmCargas - kmSalidas;
+            res.add(new FilaCuadre(id, v.getPlaca(), r4(kmSalidas), r4(kmCargas), r4(dif), toleranciaKm,
+                    Math.abs(dif) <= toleranciaKm ? "OK" : "AVISO", nCargas, nFacturas));
+        }
+        res.sort(Comparator.comparing(FilaCuadre::placa, Comparator.nullsLast(String::compareToIgnoreCase)));
+        return res;
+    }
+
+    // ------------------------------------------------------------------ hojas por sitio, liquidacion y SAP
+
+    /** Precio por galon con impuestos de la ultima factura de la placa hasta esa fecha (o la primera posterior). */
+    static Double precioVigente(List<FacturaCombustibleEntity> facturas, LocalDate fecha) {
+        if (facturas == null || facturas.isEmpty()) return null;
+        FacturaCombustibleEntity elegida = null;
+        for (FacturaCombustibleEntity f : facturas) {
+            if (!f.getFechaEmision().isAfter(fecha)) elegida = f; else break;
+        }
+        if (elegida == null) elegida = facturas.get(0);
+        return elegida.getGalones().signum() > 0 ? d(elegida.getTotal()) / d(elegida.getGalones()) : null;
+    }
+
+    public Sitios sitios(YearMonth mes) {
+        Datos datos = cargarDatos();
+        Map<Integer, Double> rendimientoMes = new HashMap<>();
+        for (MedicionVehiculo mv : medicion(mes).vehiculos()) {
+            if (mv.rendimientoUsado() != null) rendimientoMes.put(mv.idVehiculo(), mv.rendimientoUsado());
+        }
+        List<String> advertencias = new ArrayList<>();
+        Map<Integer, SitioEntity> sitios = new LinkedHashMap<>();
+        Map<Integer, List<FilaSitio>> filasPorSitio = new LinkedHashMap<>();
+        Set<String> sinRend = new TreeSet<>();
+        List<UsoVehiculoEntity> usos = new ArrayList<>();
+        datos.usosPorVehiculo().values().forEach(usos::addAll);
+        usos.sort(Comparator.comparing(UsoVehiculoEntity::getFechaSalida));
+        for (UsoVehiculoEntity u : usos) {
+            LocalDate ds = dia(u.getFechaSalida());
+            if (ds == null || !YearMonth.from(ds).equals(mes) || u.getKmLlegada() == null || u.getSitio() == null) continue;
+            double km = Math.max(0, u.getKmLlegada() - u.getKmSalida());
+            Integer idV = u.getVehiculo().getIdVehiculo();
+            Double rend = u.getVehiculo().getRendimientoManual() != null ? u.getVehiculo().getRendimientoManual() : rendimientoMes.get(idV);
+            Double precio = precioVigente(datos.facturasPorVehiculo().get(idV), ds);
+            boolean falta = rend == null || rend <= 0 || precio == null;
+            if (falta) sinRend.add(u.getVehiculo().getPlaca());
+            Double galones = falta ? null : km / rend;
+            Double valor = falta ? null : galones * precio;
+            sitios.putIfAbsent(u.getSitio().getIdSitio(), u.getSitio());
+            filasPorSitio.computeIfAbsent(u.getSitio().getIdSitio(), k -> new ArrayList<>())
+                    .add(new FilaSitio(ds, u.getVehiculo().getPlaca(), r4(km), r4(rend), r4(galones), r4(precio), r4(valor), falta));
+        }
+        if (!sinRend.isEmpty()) {
+            advertencias.add("Sin rendimiento o sin factura para valorar los viajes de: " + String.join(", ", sinRend));
+        }
+
+        List<SitioReporte> reportes = new ArrayList<>();
+        for (SitioEntity s : sitios.values()) {
+            List<FilaSitio> filas = filasPorSitio.get(s.getIdSitio());
+            double total = filas.stream().mapToDouble(f -> f.valor() == null ? 0 : f.valor()).sum();
+            if (s.getCentroCosto() == null) advertencias.add("El sitio \"" + s.getNombre() + "\" no tiene centro de costo");
+            reportes.add(new SitioReporte(s.getIdSitio(), s.getNombre(), s.getCuentaContable(), s.getCentroCosto(), filas, r4(total)));
+        }
+        reportes.sort(Comparator.comparing((SitioReporte r) -> sitios.get(r.idSitio()).getOrdenReporte() == null ? 9999 : sitios.get(r.idSitio()).getOrdenReporte())
+                .thenComparing(SitioReporte::nombre, String.CASE_INSENSITIVE_ORDER));
+
+        // hojas: sitios con la misma hoja_reporte comparten hoja (Torre y DVOR)
+        Map<String, List<SitioReporte>> hojas = new LinkedHashMap<>();
+        for (SitioReporte r : reportes) {
+            String hoja = sitios.get(r.idSitio()).getHojaReporte();
+            hojas.computeIfAbsent(hoja == null || hoja.isBlank() ? r.nombre() : hoja, k -> new ArrayList<>()).add(r);
+        }
+        List<HojaSitios> hojasDto = hojas.entrySet().stream()
+                .map(e -> new HojaSitios(e.getKey(), e.getValue(), r4(e.getValue().stream().mapToDouble(SitioReporte::total).sum())))
+                .collect(Collectors.toList());
+
+        List<LineaLiquidacion> liquidacion = reportes.stream()
+                .map(r -> new LineaLiquidacion(r.nombre(), r.centroCosto(), r.total())).collect(Collectors.toList());
+        List<LineaSap> sap = new ArrayList<>();
+        int n = 1;
+        double totalHaber = 0;
+        for (SitioReporte r : reportes) {
+            sap.add(new LineaSap(n++, r.nombre(), r.cuentaContable(), r.centroCosto(), r.total(), "Debe"));
+            totalHaber += r.total();
+        }
+        return new Sitios(mes.toString(), hojasDto, liquidacion, sap, cuentaHaber, r4(totalHaber), advertencias);
+    }
+}

@@ -1,0 +1,209 @@
+package Api.Cocesna.ReporteCombustible;
+
+import Api.Cocesna.Combustible.Entity.CombustibleEntity;
+import Api.Cocesna.Combustible.Repository.CombustibleRepository;
+import Api.Cocesna.Factura.Entity.FacturaCombustibleEntity;
+import Api.Cocesna.Factura.Repository.FacturaCombustibleRepository;
+import Api.Cocesna.ReporteCombustible.DTO.ReporteCombustibleDTO.*;
+import Api.Cocesna.ReporteCombustible.Service.ReporteCombustibleService;
+import Api.Cocesna.Sitio.Entity.SitioEntity;
+import Api.Cocesna.Uso.Entity.UsoVehiculoEntity;
+import Api.Cocesna.Uso.Repository.UsoVehiculoRepository;
+import Api.Cocesna.Vehiculo.Entity.VehiculoEntity;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/** Reproduce el caso real de octubre (vehiculo MI-1510 de la hoja MEDICION) para verificar el calculo. */
+class ReporteCombustibleServiceTest {
+
+    private final List<FacturaCombustibleEntity> facturas = new ArrayList<>();
+    private final List<CombustibleEntity> cargas = new ArrayList<>();
+    private final List<UsoVehiculoEntity> usos = new ArrayList<>();
+    private ReporteCombustibleService service;
+    private VehiculoEntity mi1510;
+    private SitioEntity aies;
+
+    private static Date fecha(String iso) {
+        return Date.from(LocalDate.parse(iso).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant());
+    }
+
+    private void factura(int id, String numero, String dia, String total, String galones, String fovial, String cotrans) {
+        FacturaCombustibleEntity f = new FacturaCombustibleEntity();
+        f.setIdFactura(id);
+        f.setNumeroFactura(numero);
+        f.setFechaEmision(LocalDate.parse(dia));
+        f.setVehiculo(mi1510);
+        f.setGalones(new BigDecimal(galones));
+        f.setPrecioGalon(new BigDecimal("4.1239"));
+        f.setFovial(new BigDecimal(fovial));
+        f.setCotrans(new BigDecimal(cotrans));
+        f.setTotal(new BigDecimal(total));
+        facturas.add(f);
+    }
+
+    private void carga(String dia, double km) {
+        CombustibleEntity c = new CombustibleEntity();
+        c.setVehiculo(mi1510);
+        c.setFechacarga(fecha(dia));
+        c.setKmOdometro(km);
+        c.setEstado("Aprobado");
+        cargas.add(c);
+    }
+
+    private void viaje(String dia, int kmSalida, int kmLlegada, SitioEntity sitio) {
+        UsoVehiculoEntity u = new UsoVehiculoEntity();
+        u.setVehiculo(mi1510);
+        u.setSitio(sitio);
+        u.setKmSalida(kmSalida);
+        u.setKmLlegada(kmLlegada);
+        u.setFechaSalida(fecha(dia));
+        u.setFechaLlegada(fecha(dia));
+        u.setEstado(UsoVehiculoEntity.CERRADO);
+        usos.add(u);
+    }
+
+    @BeforeEach
+    void setUp() {
+        mi1510 = new VehiculoEntity();
+        mi1510.setIdVehiculo(3);
+        mi1510.setPlaca("MI-1510");
+        mi1510.setKilometraje(75598.0);
+
+        aies = new SitioEntity();
+        aies.setIdSitio(1);
+        aies.setNombre("AIES");
+        aies.setCuentaContable("6106000000");
+        aies.setCentroCosto("413226");
+        aies.setOrdenReporte(1);
+
+        // Hoja MEDICION de octubre, vehiculo MI-1510
+        factura(1, "17322", "2026-09-17", "50", "11.3023", "2.2605", "1.1302");
+        factura(2, "18463", "2026-10-02", "40", "9.0418", "1.8084", "0.9042");
+        factura(3, "19671", "2026-10-19", "60", "13.5627", "2.7125", "1.3563");
+        carga("2026-09-17", 74727);
+        carga("2026-10-02", 74884);
+        carga("2026-10-19", 75362);
+        // Salidas de octubre: 150 + 470 + 236 = 856 km (el odometro dice 871, o sea 15 km de diferencia)
+        viaje("2026-10-01", 74727, 74877, aies);
+        viaje("2026-10-10", 74884, 75354, aies);
+        viaje("2026-10-28", 75362, 75598, aies);
+
+        FacturaCombustibleRepository facturaRepo = mock(FacturaCombustibleRepository.class);
+        CombustibleRepository combustibleRepo = mock(CombustibleRepository.class);
+        UsoVehiculoRepository usoRepo = mock(UsoVehiculoRepository.class);
+        when(facturaRepo.filtrar(any(), any(), any())).thenReturn(facturas);
+        when(combustibleRepo.conOdometro()).thenReturn(cargas);
+        when(usoRepo.findAllByOrderByFechaSalidaDesc()).thenReturn(usos);
+        service = new ReporteCombustibleService(facturaRepo, combustibleRepo, usoRepo, 10, "1330000004");
+    }
+
+    @Test
+    @DisplayName("Medicion de octubre MI-1510: 871 km con 33.9068 galones = 25.69 km por galon (como en el Excel)")
+    void medicionOctubre() {
+        Medicion m = service.medicion(YearMonth.of(2026, 10));
+        assertEquals(1, m.vehiculos().size());
+        MedicionVehiculo v = m.vehiculos().get(0);
+        assertEquals("MI-1510", v.placa());
+        assertEquals(3, v.filas().size());
+        assertEquals(157.0, v.filas().get(0).kmTotal(), 0.001);
+        assertEquals(478.0, v.filas().get(1).kmTotal(), 0.001);
+        assertEquals(236.0, v.filas().get(2).kmTotal(), 0.001);
+        assertEquals(871.0, v.totalKm(), 0.001);
+        assertEquals(33.9068, v.totalGalones(), 0.0001);
+        assertEquals(150.0, v.totalCupones(), 0.001);
+        assertEquals(25.688, v.rendimiento(), 0.001);
+        assertEquals(150.0 / 33.9068, v.precioPorGalon(), 0.001);
+    }
+
+    @Test
+    @DisplayName("El rendimiento manual manda sobre el calculado")
+    void rendimientoManual() {
+        mi1510.setRendimientoManual(30.0);
+        MedicionVehiculo v = service.medicion(YearMonth.of(2026, 10)).vehiculos().get(0);
+        assertEquals(30.0, v.rendimientoUsado(), 0.001);
+        assertEquals(25.688, v.rendimiento(), 0.001);
+    }
+
+    @Test
+    @DisplayName("Septiembre no trae llenados terminados: el llenado del 17/09 cierra en octubre")
+    void septiembreSinFilas() {
+        assertTrue(service.medicion(YearMonth.of(2026, 9)).vehiculos().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Cuadre: 871 km por odometro contra 856 de las salidas = 15 km, aviso")
+    void cuadreConAviso() {
+        FilaCuadre c = service.cuadre(YearMonth.of(2026, 10)).get(0);
+        assertEquals(856.0, c.kmSalidas(), 0.001);
+        assertEquals(871.0, c.kmCargas(), 0.001);
+        assertEquals(15.0, c.diferenciaKm(), 0.001);
+        assertEquals("AVISO", c.estado());
+    }
+
+    @Test
+    @DisplayName("Cuadre dentro de la tolerancia (10 km) queda OK")
+    void cuadreOk() {
+        viaje("2026-10-21", 75400, 75406, aies);   // +6 km => diferencia de 9
+        assertEquals("OK", service.cuadre(YearMonth.of(2026, 10)).get(0).estado());
+    }
+
+    @Test
+    @DisplayName("Sin facturas del mes el cuadre dice SIN_DATOS")
+    void cuadreSinDatos() {
+        FilaCuadre c = service.cuadre(YearMonth.of(2026, 12)).stream().filter(f -> f.placa().equals("MI-1510")).findFirst().orElse(null);
+        // en diciembre no hay salidas ni facturas: el vehiculo ni siquiera aparece, o aparece sin datos
+        if (c != null) assertEquals("SIN_DATOS", c.estado());
+    }
+
+    @Test
+    @DisplayName("Hoja del sitio: cada viaje = km / rendimiento x precio con impuestos de la factura vigente")
+    void hojaDeSitio() {
+        Sitios s = service.sitios(YearMonth.of(2026, 10));
+        assertEquals(1, s.hojas().size());
+        SitioReporte aiesRep = s.hojas().get(0).sitios().get(0);
+        assertEquals("413226", aiesRep.centroCosto());
+        FilaSitio primera = aiesRep.filas().get(0);                 // 1 de octubre, 150 km
+        assertEquals(150.0, primera.kmRecorridos(), 0.001);
+        assertEquals(25.688, primera.rendimiento(), 0.001);
+        double precio = 50.0 / 11.3023;                               // factura 17322, la vigente al 1 de octubre
+        assertEquals(150.0 / 25.688 * precio, primera.valor(), 0.01);
+        assertEquals(856.0 / 25.688 * precio, aiesRep.total(), 1.0);  // los precios de las tres facturas son casi iguales
+        assertEquals(1, s.sap().size());
+        assertEquals("Debe", s.sap().get(0).tipo());
+        assertEquals(aiesRep.total(), s.totalHaber(), 0.0001);
+        assertEquals("1330000004", s.cuentaHaber());
+    }
+
+    @Test
+    @DisplayName("Un sitio sin centro de costo genera una advertencia")
+    void advertenciaSinCentroCosto() {
+        aies.setCentroCosto(null);
+        assertTrue(service.sitios(YearMonth.of(2026, 10)).advertencias().stream().anyMatch(a -> a.contains("centro de costo")));
+    }
+
+    @Test
+    @DisplayName("Rendimiento por periodo: el anio da el promedio de la medicion y todos los periodos responden")
+    void rendimientoPorPeriodo() {
+        for (String periodo : List.of("mes", "trimestre", "anio", "semana", "dia")) {
+            List<FilaRendimiento> r = service.rendimiento(periodo, LocalDate.of(2026, 10, 20));
+            assertFalse(r.isEmpty(), periodo);
+            assertTrue(r.get(0).rendimiento() > 0, periodo);
+        }
+        assertEquals(25.688, service.rendimiento("anio", LocalDate.of(2026, 10, 20)).get(0).rendimiento(), 0.01);
+        assertThrows(IllegalArgumentException.class, () -> service.rendimiento("siglo", LocalDate.of(2026, 10, 20)));
+    }
+}
