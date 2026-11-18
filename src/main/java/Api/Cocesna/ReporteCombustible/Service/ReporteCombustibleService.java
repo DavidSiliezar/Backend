@@ -328,7 +328,7 @@ public class ReporteCombustibleService {
             Double valor = falta ? null : galones * precio;
             sitios.putIfAbsent(u.getSitio().getIdSitio(), u.getSitio());
             filasPorSitio.computeIfAbsent(u.getSitio().getIdSitio(), k -> new ArrayList<>())
-                    .add(new FilaSitio(ds, u.getVehiculo().getPlaca(), r4(km), r4(rend), r4(galones), r4(precio), r4(valor), falta));
+                    .add(new FilaSitio(ds, u.getVehiculo().getPlaca(), r4(km), r4(rend), r4(galones), r4(precio), r4(valor), falta, u.getKmSalida(), u.getKmLlegada()));
         }
         if (!sinRend.isEmpty()) {
             advertencias.add("Sin rendimiento o sin factura para valorar los viajes de: " + String.join(", ", sinRend));

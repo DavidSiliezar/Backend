@@ -23,7 +23,8 @@ public final class ReporteCombustibleDTO {
 
     /** Un viaje valorado dentro de la hoja de un sitio. */
     public record FilaSitio(LocalDate fecha, String placa, Double kmRecorridos, Double rendimiento, Double galones,
-                            Double precioGalon, Double valor, boolean sinRendimiento) {}
+                            Double precioGalon, Double valor, boolean sinRendimiento, Integer kmSalida,
+                            Integer kmLlegada) {}
 
     public record SitioReporte(Integer idSitio, String nombre, String cuentaContable, String centroCosto,
                                List<FilaSitio> filas, Double total) {}
