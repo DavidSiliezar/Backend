@@ -95,7 +95,7 @@ public class FacturaCombustibleService {
                 .add(dto.getFovial()).add(dto.getCotrans());
         BigDecimal diferencia = esperado.subtract(dto.getTotal()).abs();
         if (diferencia.compareTo(TOLERANCIA_SUMA) > 0) {
-            throw new IllegalArgumentException("La factura no cuadra: galones x precio + Fovial + Cotrans = $"
+            throw new IllegalArgumentException("El total de la factura no concuerda: galones x precio + Fovial + Cotrans = $"
                     + esperado.setScale(2, RoundingMode.HALF_UP) + " pero el total es $" + dto.getTotal().setScale(2, RoundingMode.HALF_UP));
         }
         f.setNumeroFactura(numero);

@@ -89,7 +89,7 @@ class FacturaCombustibleServiceTest {
         FacturaCombustibleDTO d = factura18154();
         d.setTotal(new BigDecimal("60.00"));
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.crear(d, "x@x.com"));
-        assertTrue(e.getMessage().contains("no cuadra"));
+        assertTrue(e.getMessage().contains("no concuerda"));
         verify(repo, never()).save(any());
     }
 
