@@ -31,6 +31,7 @@ public class VehiculoService {
     private final RegistromantenimientoRepository mantenimientoRepo;
     private final DetallemantenimientoRepository detalleRepo;
     private final Api.Cocesna.Config.CloudinaryService cloudinaryService;
+    private final Api.Cocesna.Area.Repository.AreaRepository areaRepo;
 
     public VehiculoService(VehiculoRepository repo,
                            TipoRepository tipoRepo,
@@ -38,7 +39,9 @@ public class VehiculoService {
                            CombustibleRepository combustibleRepo,
                            RegistromantenimientoRepository mantenimientoRepo,
                            DetallemantenimientoRepository detalleRepo,
-                           Api.Cocesna.Config.CloudinaryService cloudinaryService) {
+                           Api.Cocesna.Config.CloudinaryService cloudinaryService,
+                           Api.Cocesna.Area.Repository.AreaRepository areaRepo) {
+        this.areaRepo = areaRepo;
         this.repo = repo;
         this.tipoRepo = tipoRepo;
         this.accidenteRepo = accidenteRepo;
@@ -124,6 +127,20 @@ public class VehiculoService {
         objDTO.setEstado(entitySave.getEstado());
         objDTO.setImagen(entitySave.getImagen());
         objDTO.setImagenPublicId(entitySave.getImagenPublicId());
+        if (entitySave.getArea() != null) {
+            objDTO.setFkArea(entitySave.getArea().getIdArea());
+            objDTO.setNombreArea(entitySave.getArea().getNombre());
+        }
+        objDTO.setColor(entitySave.getColor());
+        objDTO.setNumeroMotor(entitySave.getNumeroMotor());
+        objDTO.setCilindros(entitySave.getCilindros());
+        objDTO.setCilindrada(entitySave.getCilindrada());
+        objDTO.setTransmision(entitySave.getTransmision());
+        objDTO.setTraccion(entitySave.getTraccion());
+        objDTO.setCabina(entitySave.getCabina());
+        objDTO.setPresionLlantas(entitySave.getPresionLlantas());
+        objDTO.setMedidaLlantas(entitySave.getMedidaLlantas());
+        objDTO.setFechaFicha(entitySave.getFechaFicha());
         if (entitySave.getTipo() != null) {
             objDTO.setFkTipo(entitySave.getTipo().getIdTipo());
             objDTO.setNombreTipo(entitySave.getTipo().getNombretipo());
@@ -153,7 +170,56 @@ public class VehiculoService {
         if (jsonData.getFkTipo() != null) {
             objEntity.setTipo(tipoRepo.getReferenceById(jsonData.getFkTipo()));
         }
+        aplicarFichaTecnica(objEntity, jsonData, false);
         return objEntity;
+    }
+
+    /**
+     * Copia los datos de la ficha tecnica del DTO a la entidad. En una edicion completa (PUT) solo se pisan los datos que
+     * vienen con valor, para que un cliente que no conoce la ficha (por ejemplo una version vieja de la movil) no borre lo
+     * ya guardado. Para vaciar un dato se usa PATCH con el campo en null.
+     */
+    void aplicarFichaTecnica(VehiculoEntity e, VehiculoDTO d, boolean soloConValor) {
+        if (d.getFkArea() != null) e.setArea(areaRepo.getReferenceById(d.getFkArea()));
+        else if (!soloConValor) e.setArea(null);
+        if (!soloConValor || d.getColor() != null) e.setColor(textoONulo(d.getColor()));
+        if (!soloConValor || d.getNumeroMotor() != null) e.setNumeroMotor(textoONulo(d.getNumeroMotor()) == null ? null : textoONulo(d.getNumeroMotor()).toUpperCase());
+        if (!soloConValor || d.getCilindros() != null) e.setCilindros(d.getCilindros());
+        if (!soloConValor || d.getCilindrada() != null) e.setCilindrada(d.getCilindrada());
+        if (!soloConValor || d.getTransmision() != null) e.setTransmision(normalizarTransmision(d.getTransmision()));
+        if (!soloConValor || d.getTraccion() != null) e.setTraccion(normalizarTraccion(d.getTraccion()));
+        if (!soloConValor || d.getCabina() != null) e.setCabina(textoONulo(d.getCabina()));
+        if (!soloConValor || d.getPresionLlantas() != null) e.setPresionLlantas(d.getPresionLlantas());
+        if (!soloConValor || d.getMedidaLlantas() != null) e.setMedidaLlantas(textoONulo(d.getMedidaLlantas()) == null ? null : textoONulo(d.getMedidaLlantas()).toUpperCase());
+        if (!soloConValor || d.getFechaFicha() != null) {
+            validarFechaFicha(d.getFechaFicha());
+            e.setFechaFicha(d.getFechaFicha());
+        }
+    }
+
+    static String textoONulo(String t) {
+        if (t == null) return null;
+        String s = t.trim().replaceAll("\\s+", " ");
+        return s.isEmpty() ? null : s;
+    }
+
+    static String normalizarTransmision(String t) {
+        String s = textoONulo(t);
+        if (s == null) return null;
+        return s.toLowerCase().startsWith("auto") ? "Automática" : "Manual";
+    }
+
+    static String normalizarTraccion(String t) {
+        String s = textoONulo(t);
+        return s == null ? null : s.toUpperCase();
+    }
+
+    static void validarFechaFicha(java.util.Date fecha) {
+        if (fecha == null) return;
+        java.time.LocalDate f = new java.util.Date(fecha.getTime()).toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+        if (f.isAfter(java.time.LocalDate.now())) {
+            throw new IllegalArgumentException("La fecha de la ficha no puede ser futura");
+        }
     }
 
     private static void validarVencimientoPoliza(java.util.Date actual, java.util.Date nueva) {
@@ -270,6 +336,7 @@ public class VehiculoService {
         if (dto.getFkTipo() != null) {
             entidad.setTipo(tipoRepo.getReferenceById(dto.getFkTipo()));
         }
+        aplicarFichaTecnica(entidad, dto, true);
 
         java.util.List<org.springframework.web.multipart.MultipartFile> listaArchivos = new java.util.ArrayList<>();
         if (foto != null && foto.length > 0) {
@@ -349,6 +416,46 @@ public class VehiculoService {
         if (campos.containsKey("fkTipo") && campos.get("fkTipo") != null) {
             Integer fkTipo = Integer.valueOf(campos.get("fkTipo").toString());
             entidad.setTipo(tipoRepo.getReferenceById(fkTipo));
+        }
+
+        // ---- ficha tecnica: aqui un campo en null SI vacia el dato
+        if (campos.containsKey("fkArea")) {
+            Object a = campos.get("fkArea");
+            entidad.setArea(a == null ? null : areaRepo.getReferenceById(Integer.valueOf(a.toString())));
+        }
+        if (campos.containsKey("color")) entidad.setColor(textoONulo(campos.get("color") == null ? null : campos.get("color").toString()));
+        if (campos.containsKey("numeroMotor")) {
+            String m = textoONulo(campos.get("numeroMotor") == null ? null : campos.get("numeroMotor").toString());
+            entidad.setNumeroMotor(m == null ? null : m.toUpperCase());
+        }
+        if (campos.containsKey("cilindros")) {
+            Object c = campos.get("cilindros");
+            Integer n = c == null ? null : Integer.valueOf(c.toString());
+            if (n != null && (n < 1 || n > 16)) throw new IllegalArgumentException("Los cilindros deben estar entre 1 y 16");
+            entidad.setCilindros(n);
+        }
+        if (campos.containsKey("cilindrada")) {
+            Object c = campos.get("cilindrada");
+            Double n = c == null ? null : Double.valueOf(c.toString());
+            if (n != null && (n <= 0 || n > 99.9)) throw new IllegalArgumentException("La cilindrada debe estar entre 0.1 y 99.9 litros");
+            entidad.setCilindrada(n);
+        }
+        if (campos.containsKey("transmision")) entidad.setTransmision(normalizarTransmision(campos.get("transmision") == null ? null : campos.get("transmision").toString()));
+        if (campos.containsKey("traccion")) {
+            String t = normalizarTraccion(campos.get("traccion") == null ? null : campos.get("traccion").toString());
+            if (t != null && !t.equals("4X2") && !t.equals("4X4")) throw new IllegalArgumentException("La traccion debe ser 4X2 o 4X4");
+            entidad.setTraccion(t);
+        }
+        if (campos.containsKey("cabina")) entidad.setCabina(textoONulo(campos.get("cabina") == null ? null : campos.get("cabina").toString()));
+        if (campos.containsKey("presionLlantas")) {
+            Object p = campos.get("presionLlantas");
+            Integer n = p == null ? null : Integer.valueOf(p.toString());
+            if (n != null && (n < 1 || n > 200)) throw new IllegalArgumentException("La presion de llantas debe estar entre 1 y 200 PSI");
+            entidad.setPresionLlantas(n);
+        }
+        if (campos.containsKey("medidaLlantas")) {
+            String m = textoONulo(campos.get("medidaLlantas") == null ? null : campos.get("medidaLlantas").toString());
+            entidad.setMedidaLlantas(m == null ? null : m.toUpperCase());
         }
 
         VehiculoEntity datosGuardados = repo.save(entidad);

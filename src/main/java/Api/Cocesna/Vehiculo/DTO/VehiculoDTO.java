@@ -56,6 +56,45 @@ public class VehiculoDTO {
     private String nombreModelo;
     private String nombreMarca;
     
+    // ---- ficha tecnica (todos opcionales)
+    private Integer fkArea;
+    /** Solo lectura. */
+    private String nombreArea;
+
+    @Size(max = 30, message = "El color no puede superar 30 caracteres")
+    private String color;
+
+    @Size(max = 40, message = "El numero de motor no puede superar 40 caracteres")
+    @Pattern(regexp = "^[A-Za-z0-9 -]*$", message = "El numero de motor solo admite letras, numeros, espacios y guiones")
+    private String numeroMotor;
+
+    @Min(value = 1, message = "Los cilindros deben ser al menos 1")
+    @Max(value = 16, message = "Los cilindros no pueden superar 16")
+    private Integer cilindros;
+
+    @jakarta.validation.constraints.DecimalMin(value = "0.1", message = "La cilindrada debe ser mayor a 0")
+    @jakarta.validation.constraints.DecimalMax(value = "99.9", message = "La cilindrada no puede superar 99.9 litros")
+    private Double cilindrada;
+
+    @Pattern(regexp = "^(Manual|Automática|Automatica)?$", message = "La transmision debe ser Manual o Automática")
+    private String transmision;
+
+    @Pattern(regexp = "^([4][Xx][24])?$", message = "La traccion debe ser 4X2 o 4X4")
+    private String traccion;
+
+    @Size(max = 30, message = "La cabina no puede superar 30 caracteres")
+    private String cabina;
+
+    @Min(value = 1, message = "La presion de llantas debe ser al menos 1 PSI")
+    @Max(value = 200, message = "La presion de llantas no puede superar 200 PSI")
+    private Integer presionLlantas;
+
+    @Size(max = 30, message = "La medida de llantas no puede superar 30 caracteres")
+    private String medidaLlantas;
+
+    @com.fasterxml.jackson.annotation.JsonFormat(pattern = "yyyy-MM-dd")
+    private java.util.Date fechaFicha;
+
     private String imagen;
     private String imagenPublicId;
 

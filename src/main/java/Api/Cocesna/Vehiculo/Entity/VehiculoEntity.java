@@ -61,6 +61,47 @@ public class VehiculoEntity {
     @JoinColumn(name = "FK_TIPO", nullable = false)
     private TipoEntity tipo;
 
+    // ---- ficha tecnica (todos opcionales)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "FK_AREA")
+    private Api.Cocesna.Area.Entity.AreaEntity area;
+
+    @Column(name = "COLOR", length = 30)
+    private String color;
+
+    @Column(name = "NUMERO_MOTOR", length = 40)
+    private String numeroMotor;
+
+    @Column(name = "CILINDROS")
+    private Integer cilindros;
+
+    /** Litros (por ejemplo 1.9 o 3.0). */
+    @Column(name = "CILINDRADA")
+    private Double cilindrada;
+
+    /** "Manual" o "Automática". */
+    @Column(name = "TRANSMISION", length = 20)
+    private String transmision;
+
+    /** "4X2" o "4X4". */
+    @Column(name = "TRACCION", length = 5)
+    private String traccion;
+
+    /** Por ejemplo "Doble cabina". */
+    @Column(name = "CABINA", length = 30)
+    private String cabina;
+
+    /** PSI. */
+    @Column(name = "PRESION_LLANTAS")
+    private Integer presionLlantas;
+
+    @Column(name = "MEDIDA_LLANTAS", length = 30)
+    private String medidaLlantas;
+
+    @Temporal(TemporalType.DATE)
+    @Column(name = "FECHA_FICHA")
+    private java.util.Date fechaFicha;
+
     @Column(name = "IMAGEN", length = 4000)
     private String imagen;
 

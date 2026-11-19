@@ -12,12 +12,14 @@ import java.util.Optional;
 @Repository
 public interface VehiculoRepository extends JpaRepository<VehiculoEntity, Integer> {
     
-    @EntityGraph(attributePaths = {"tipo", "tipo.modelo", "tipo.modelo.marca"})
+    @EntityGraph(attributePaths = {"tipo", "tipo.modelo", "tipo.modelo.marca", "area"})
     Page<VehiculoEntity> findAll(Pageable pageable);
 
-    @EntityGraph(attributePaths = {"tipo", "tipo.modelo", "tipo.modelo.marca"})
+    @EntityGraph(attributePaths = {"tipo", "tipo.modelo", "tipo.modelo.marca", "area"})
     Optional<VehiculoEntity> findById(Integer id);
 
-    @EntityGraph(attributePaths = {"tipo", "tipo.modelo", "tipo.modelo.marca"})
+    @EntityGraph(attributePaths = {"tipo", "tipo.modelo", "tipo.modelo.marca", "area"})
     Optional<VehiculoEntity> findByPlaca(String placa);
+
+    long countByArea_IdArea(Integer idArea);
 }
