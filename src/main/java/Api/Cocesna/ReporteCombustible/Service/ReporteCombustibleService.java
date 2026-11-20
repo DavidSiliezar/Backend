@@ -72,6 +72,7 @@ public class ReporteCombustibleService {
     private Datos cargarDatos() {
         Map<Integer, List<FacturaCombustibleEntity>> f = new LinkedHashMap<>();
         for (FacturaCombustibleEntity x : facturaRepo.filtrar(null, null, null)) {
+            if (x.getVehiculo() == null) continue;   // factura de una planta (sitio): no entra en los reportes por vehiculo
             f.computeIfAbsent(x.getVehiculo().getIdVehiculo(), k -> new ArrayList<>()).add(x);
         }
         f.values().forEach(l -> l.sort(Comparator.comparing(FacturaCombustibleEntity::getFechaEmision)

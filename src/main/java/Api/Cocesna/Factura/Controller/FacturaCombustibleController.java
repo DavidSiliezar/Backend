@@ -1,6 +1,7 @@
 package Api.Cocesna.Factura.Controller;
 
 import Api.Cocesna.Factura.DTO.FacturaCombustibleDTO;
+import Api.Cocesna.Factura.DTO.UltimoKmDTO;
 import Api.Cocesna.Factura.Service.FacturaCombustibleService;
 import Api.Cocesna.Response.ApiResponse;
 import jakarta.validation.Valid;
@@ -31,6 +32,12 @@ public class FacturaCombustibleController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.listar(vehiculo, desde, hasta)));
+    }
+
+    /** Ultimo km final de la placa, para sugerir el km inicial de la siguiente factura (data = null si no hay). */
+    @GetMapping("/ultimo-km")
+    public ResponseEntity<ApiResponse<UltimoKmDTO>> ultimoKm(@RequestParam Integer vehiculo) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.ultimoKm(vehiculo)));
     }
 
     @GetMapping("/{id}")

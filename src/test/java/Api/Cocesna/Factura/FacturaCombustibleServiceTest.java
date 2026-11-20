@@ -6,6 +6,8 @@ import Api.Cocesna.Factura.DTO.FacturaCombustibleDTO;
 import Api.Cocesna.Factura.Entity.FacturaCombustibleEntity;
 import Api.Cocesna.Factura.Repository.FacturaCombustibleRepository;
 import Api.Cocesna.Factura.Service.FacturaCombustibleService;
+import Api.Cocesna.Sitio.Entity.SitioEntity;
+import Api.Cocesna.Sitio.Repository.SitioRepository;
 import Api.Cocesna.Usuario.Repository.UsuarioRepository;
 import Api.Cocesna.Vehiculo.Entity.VehiculoEntity;
 import Api.Cocesna.Vehiculo.Repository.VehiculoRepository;
@@ -28,6 +30,7 @@ class FacturaCombustibleServiceTest {
     private VehiculoRepository vehiculoRepo;
     private UsuarioRepository usuarioRepo;
     private CombustibleRepository combustibleRepo;
+    private SitioRepository sitioRepo;
     private FacturaCombustibleService service;
 
     @BeforeEach
@@ -36,7 +39,8 @@ class FacturaCombustibleServiceTest {
         vehiculoRepo = mock(VehiculoRepository.class);
         usuarioRepo = mock(UsuarioRepository.class);
         combustibleRepo = mock(CombustibleRepository.class);
-        service = new FacturaCombustibleService(repo, vehiculoRepo, usuarioRepo, combustibleRepo);
+        sitioRepo = mock(SitioRepository.class);
+        service = new FacturaCombustibleService(repo, vehiculoRepo, usuarioRepo, combustibleRepo, sitioRepo);
 
         VehiculoEntity v = new VehiculoEntity();
         v.setIdVehiculo(7);
@@ -123,6 +127,139 @@ class FacturaCombustibleServiceTest {
         d.setIdVehiculo(99);
         when(vehiculoRepo.findById(99)).thenReturn(Optional.empty());
         assertThrows(ResourceNotFoundException.class, () -> service.crear(d, "x@x.com"));
+    }
+
+    // ------------------------------------------------------------------ Fase 1: km, mes de liquidacion y facturas de planta
+
+    @Test
+    @DisplayName("Guarda el km inicial y final y calcula los km recorridos")
+    void guardaKilometraje() {
+        FacturaCombustibleDTO d = factura18154();
+        d.setKmInicial(98500.0);
+        d.setKmFinal(98812.5);
+        FacturaCombustibleDTO guardada = service.crear(d, "x@x.com");
+        assertEquals(98500.0, guardada.getKmInicial());
+        assertEquals(98812.5, guardada.getKmFinal());
+        assertEquals(312.5, guardada.getKmRecorridos());
+    }
+
+    @Test
+    @DisplayName("El km final no puede ser menor que el inicial")
+    void rechazaKmFinalMenor() {
+        FacturaCombustibleDTO d = factura18154();
+        d.setKmInicial(100.0);
+        d.setKmFinal(90.0);
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.crear(d, "x@x.com"));
+        assertTrue(e.getMessage().contains("km final"));
+        verify(repo, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("El km inicial y el final van juntos")
+    void rechazaKmIncompleto() {
+        FacturaCombustibleDTO d = factura18154();
+        d.setKmInicial(100.0);
+        assertThrows(IllegalArgumentException.class, () -> service.crear(d, "x@x.com"));
+        FacturaCombustibleDTO e = factura18154();
+        e.setKmFinal(100.0);
+        assertThrows(IllegalArgumentException.class, () -> service.crear(e, "x@x.com"));
+    }
+
+    @Test
+    @DisplayName("Sin km la factura se guarda igual (facturas anteriores o sin dato)")
+    void kmEsOpcional() {
+        FacturaCombustibleDTO guardada = service.crear(factura18154(), "x@x.com");
+        assertNull(guardada.getKmInicial());
+        assertNull(guardada.getKmRecorridos());
+    }
+
+    @Test
+    @DisplayName("El tipo de combustible es opcional")
+    void tipoCombustibleOpcional() {
+        FacturaCombustibleDTO d = factura18154();
+        d.setTipoCombustible("  ");
+        assertNull(service.crear(d, "x@x.com").getTipoCombustible());
+    }
+
+    @Test
+    @DisplayName("Sin mes de liquidacion, se liquida en el mes de emision")
+    void mesPorDefecto() {
+        assertEquals("2026-09", service.crear(factura18154(), "x@x.com").getMesLiquidacion());
+    }
+
+    @Test
+    @DisplayName("Una factura anterior puede liquidarse en un mes posterior")
+    void liquidaEnMesPosterior() {
+        FacturaCombustibleDTO d = factura18154();
+        d.setMesLiquidacion("2026-10");
+        assertEquals("2026-10", service.crear(d, "x@x.com").getMesLiquidacion());
+    }
+
+    @Test
+    @DisplayName("El mes de liquidacion no puede ser anterior a la emision ni futuro")
+    void rechazaMesInvalido() {
+        FacturaCombustibleDTO antes = factura18154();
+        antes.setMesLiquidacion("2026-08");
+        assertThrows(IllegalArgumentException.class, () -> service.crear(antes, "x@x.com"));
+
+        FacturaCombustibleDTO futuro = factura18154();
+        futuro.setMesLiquidacion(java.time.YearMonth.now().plusMonths(1).toString());
+        assertThrows(IllegalArgumentException.class, () -> service.crear(futuro, "x@x.com"));
+    }
+
+    @Test
+    @DisplayName("Una factura de planta lleva sitio, sin placa ni kilometraje")
+    void facturaDePlanta() {
+        SitioEntity radar = new SitioEntity();
+        radar.setIdSitio(3);
+        radar.setNombre("Cabecera Radar");
+        when(sitioRepo.findById(3)).thenReturn(Optional.of(radar));
+        FacturaCombustibleDTO d = factura18154();
+        d.setIdVehiculo(null);
+        d.setIdSitio(3);
+        FacturaCombustibleDTO guardada = service.crear(d, "x@x.com");
+        assertEquals(3, guardada.getIdSitio());
+        assertEquals("Cabecera Radar", guardada.getNombreSitio());
+        assertNull(guardada.getIdVehiculo());
+        assertNull(guardada.getCoincideConCargas());
+    }
+
+    @Test
+    @DisplayName("Debe elegirse placa o sitio, pero no ambos ni ninguno")
+    void placaOSitio() {
+        FacturaCombustibleDTO ninguno = factura18154();
+        ninguno.setIdVehiculo(null);
+        assertThrows(IllegalArgumentException.class, () -> service.crear(ninguno, "x@x.com"));
+
+        FacturaCombustibleDTO ambos = factura18154();
+        ambos.setIdSitio(3);
+        assertThrows(IllegalArgumentException.class, () -> service.crear(ambos, "x@x.com"));
+    }
+
+    @Test
+    @DisplayName("Una factura de sitio no admite kilometraje")
+    void sitioSinKm() {
+        SitioEntity radar = new SitioEntity();
+        radar.setIdSitio(3);
+        when(sitioRepo.findById(3)).thenReturn(Optional.of(radar));
+        FacturaCombustibleDTO d = factura18154();
+        d.setIdVehiculo(null);
+        d.setIdSitio(3);
+        d.setKmInicial(1.0);
+        d.setKmFinal(2.0);
+        assertThrows(IllegalArgumentException.class, () -> service.crear(d, "x@x.com"));
+    }
+
+    @Test
+    @DisplayName("Sugiere como km inicial el km final de la ultima factura de la placa")
+    void ultimoKm() {
+        FacturaCombustibleEntity anterior = new FacturaCombustibleEntity();
+        anterior.setKmFinal(98812.5);
+        anterior.setNumeroFactura("18100");
+        anterior.setFechaEmision(LocalDate.of(2026, 9, 20));
+        when(repo.findFirstByVehiculo_IdVehiculoAndKmFinalIsNotNullOrderByFechaEmisionDescIdFacturaDesc(7)).thenReturn(Optional.of(anterior));
+        assertEquals(98812.5, service.ultimoKm(7).getKmFinal());
+        assertNull(service.ultimoKm(8));
     }
 
     @Test

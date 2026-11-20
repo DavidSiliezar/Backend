@@ -3,6 +3,7 @@ package Api.Cocesna.Factura.DTO;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -22,11 +23,32 @@ public class FacturaCombustibleDTO {
     @NotNull(message = "La fecha de emision es obligatoria")
     private LocalDate fechaEmision;
 
-    @NotNull(message = "Elige la placa del vehiculo")
+    /** Placa del vehiculo. Una factura lleva placa O sitio (planta), nunca ambos ni ninguno. */
     private Integer idVehiculo;
 
     /** Solo lectura. */
     private String placa;
+
+    /** Sitio (planta de emergencia) cuando la factura no es de un vehiculo. */
+    private Integer idSitio;
+
+    /** Solo lectura. */
+    private String nombreSitio;
+
+    /** Kilometraje del tablero al iniciar el llenado. Va junto con kmFinal (los dos o ninguno). */
+    @DecimalMin(value = "0", message = "El km inicial no puede ser negativo")
+    private Double kmInicial;
+
+    /** Kilometraje del tablero al terminar el llenado; no puede ser menor que kmInicial. */
+    @DecimalMin(value = "0", message = "El km final no puede ser negativo")
+    private Double kmFinal;
+
+    /** Solo lectura: kmFinal - kmInicial. */
+    private Double kmRecorridos;
+
+    /** Mes en que se liquida, "yyyy-MM". Opcional: si no viene, es el mes de emision. */
+    @Pattern(regexp = "^\\d{4}-(0[1-9]|1[0-2])$", message = "El mes de liquidacion debe tener el formato aaaa-mm")
+    private String mesLiquidacion;
 
     @Size(max = 30, message = "El tipo de combustible no puede superar 30 caracteres")
     private String tipoCombustible;

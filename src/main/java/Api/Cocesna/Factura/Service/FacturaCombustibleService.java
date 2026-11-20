@@ -3,9 +3,12 @@ package Api.Cocesna.Factura.Service;
 import Api.Cocesna.Combustible.Repository.CombustibleRepository;
 import Api.Cocesna.Exception.ResourceNotFoundException;
 import Api.Cocesna.Factura.DTO.FacturaCombustibleDTO;
+import Api.Cocesna.Factura.DTO.UltimoKmDTO;
 import Api.Cocesna.Factura.Entity.FacturaCombustibleEntity;
 import Api.Cocesna.Factura.Repository.FacturaCombustibleRepository;
 import Api.Cocesna.Notificacion.Service.NotificacionService;
+import Api.Cocesna.Sitio.Entity.SitioEntity;
+import Api.Cocesna.Sitio.Repository.SitioRepository;
 import Api.Cocesna.Usuario.Entity.UsuarioEntity;
 import Api.Cocesna.Usuario.Repository.UsuarioRepository;
 import Api.Cocesna.Vehiculo.Entity.VehiculoEntity;
@@ -16,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.Date;
 import java.util.List;
@@ -35,13 +39,27 @@ public class FacturaCombustibleService {
     private final VehiculoRepository vehiculoRepo;
     private final UsuarioRepository usuarioRepo;
     private final CombustibleRepository combustibleRepo;
+    private final SitioRepository sitioRepo;
 
     public FacturaCombustibleService(FacturaCombustibleRepository repo, VehiculoRepository vehiculoRepo,
-                                     UsuarioRepository usuarioRepo, CombustibleRepository combustibleRepo) {
+                                     UsuarioRepository usuarioRepo, CombustibleRepository combustibleRepo,
+                                     SitioRepository sitioRepo) {
         this.repo = repo;
         this.vehiculoRepo = vehiculoRepo;
         this.usuarioRepo = usuarioRepo;
         this.combustibleRepo = combustibleRepo;
+        this.sitioRepo = sitioRepo;
+    }
+
+    /** Ultimo km final registrado para la placa (null si no hay): se usa para sugerir el km inicial de la siguiente factura. */
+    public UltimoKmDTO ultimoKm(Integer idVehiculo) {
+        return repo.findFirstByVehiculo_IdVehiculoAndKmFinalIsNotNullOrderByFechaEmisionDescIdFacturaDesc(idVehiculo).map(f -> {
+            UltimoKmDTO d = new UltimoKmDTO();
+            d.setKmFinal(f.getKmFinal());
+            d.setNumeroFactura(f.getNumeroFactura());
+            d.setFechaEmision(f.getFechaEmision());
+            return d;
+        }).orElse(null);
     }
 
     public List<FacturaCombustibleDTO> listar(Integer idVehiculo, LocalDate desde, LocalDate hasta) {
@@ -89,8 +107,38 @@ public class FacturaCombustibleService {
         if (dto.getFechaEmision().isAfter(LocalDate.now())) {
             throw new IllegalArgumentException("La fecha de emision no puede ser futura");
         }
-        VehiculoEntity vehiculo = vehiculoRepo.findById(dto.getIdVehiculo())
-                .orElseThrow(() -> new ResourceNotFoundException("Vehiculo no encontrado con ID: " + dto.getIdVehiculo()));
+        // Una factura es de una placa O de un sitio (planta de emergencia), nunca de los dos ni de ninguno.
+        if (dto.getIdVehiculo() == null && dto.getIdSitio() == null) {
+            throw new IllegalArgumentException("Elige la placa del vehiculo o el sitio (planta) de la factura");
+        }
+        if (dto.getIdVehiculo() != null && dto.getIdSitio() != null) {
+            throw new IllegalArgumentException("La factura es de una placa o de un sitio, no de los dos");
+        }
+        VehiculoEntity vehiculo = null;
+        SitioEntity sitio = null;
+        if (dto.getIdVehiculo() != null) {
+            vehiculo = vehiculoRepo.findById(dto.getIdVehiculo())
+                    .orElseThrow(() -> new ResourceNotFoundException("Vehiculo no encontrado con ID: " + dto.getIdVehiculo()));
+        } else {
+            sitio = sitioRepo.findById(dto.getIdSitio())
+                    .orElseThrow(() -> new ResourceNotFoundException("Sitio no encontrado con ID: " + dto.getIdSitio()));
+        }
+
+        // Kilometraje: solo en facturas de vehiculo, los dos valores juntos y el final no menor que el inicial.
+        Double kmInicial = dto.getKmInicial();
+        Double kmFinal = dto.getKmFinal();
+        if (sitio != null && (kmInicial != null || kmFinal != null)) {
+            throw new IllegalArgumentException("Las facturas de un sitio no llevan kilometraje");
+        }
+        if ((kmInicial == null) != (kmFinal == null)) {
+            throw new IllegalArgumentException("Escribe el km inicial y el km final (los dos o ninguno)");
+        }
+        if (kmInicial != null && kmFinal < kmInicial) {
+            throw new IllegalArgumentException("El km final (" + formatoKm(kmFinal) + ") no puede ser menor que el km inicial (" + formatoKm(kmInicial) + ")");
+        }
+
+        String mesLiquidacion = mesDeLiquidacion(dto);
+
         BigDecimal esperado = dto.getGalones().multiply(dto.getPrecioGalon())
                 .add(dto.getFovial()).add(dto.getCotrans());
         BigDecimal diferencia = esperado.subtract(dto.getTotal()).abs();
@@ -101,6 +149,10 @@ public class FacturaCombustibleService {
         f.setNumeroFactura(numero);
         f.setFechaEmision(dto.getFechaEmision());
         f.setVehiculo(vehiculo);
+        f.setSitio(sitio);
+        f.setKmInicial(kmInicial);
+        f.setKmFinal(kmFinal);
+        f.setMesLiquidacion(mesLiquidacion);
         f.setTipoCombustible(vacioANulo(dto.getTipoCombustible()));
         f.setGalones(dto.getGalones().setScale(4, RoundingMode.HALF_UP));
         f.setPrecioGalon(dto.getPrecioGalon().setScale(4, RoundingMode.HALF_UP));
@@ -108,6 +160,28 @@ public class FacturaCombustibleService {
         f.setCotrans(dto.getCotrans().setScale(4, RoundingMode.HALF_UP));
         f.setTotal(dto.getTotal().setScale(2, RoundingMode.HALF_UP));
         f.setCupones(vacioANulo(dto.getCupones()));
+    }
+
+    /**
+     * Mes en que se liquida la factura. Sin dato, es el mes de emision. Una factura anterior puede liquidarse en un mes
+     * posterior (conserva su precio original), pero nunca antes de emitirse ni en un mes que aun no llega.
+     */
+    private static String mesDeLiquidacion(FacturaCombustibleDTO dto) {
+        YearMonth emision = YearMonth.from(dto.getFechaEmision());
+        String texto = dto.getMesLiquidacion() == null ? "" : dto.getMesLiquidacion().trim();
+        if (texto.isEmpty()) return emision.toString();
+        YearMonth mes = YearMonth.parse(texto);
+        if (mes.isBefore(emision)) {
+            throw new IllegalArgumentException("El mes de liquidacion no puede ser anterior al mes de emision de la factura");
+        }
+        if (mes.isAfter(YearMonth.now())) {
+            throw new IllegalArgumentException("El mes de liquidacion no puede ser un mes que aun no llega");
+        }
+        return mes.toString();
+    }
+
+    private static String formatoKm(Double km) {
+        return km == km.longValue() ? String.valueOf(km.longValue()) : String.valueOf(km);
     }
 
     private static String numeroLimpio(String numero) {
@@ -134,6 +208,17 @@ public class FacturaCombustibleService {
             d.setIdVehiculo(v.getIdVehiculo());
             d.setPlaca(v.getPlaca());
         }
+        SitioEntity s = f.getSitio();
+        if (s != null) {
+            d.setIdSitio(s.getIdSitio());
+            d.setNombreSitio(s.getNombre());
+        }
+        d.setKmInicial(f.getKmInicial());
+        d.setKmFinal(f.getKmFinal());
+        if (f.getKmInicial() != null && f.getKmFinal() != null) {
+            d.setKmRecorridos(BigDecimal.valueOf(f.getKmFinal() - f.getKmInicial()).setScale(1, RoundingMode.HALF_UP).doubleValue());
+        }
+        d.setMesLiquidacion(f.getMesLiquidacion());
         d.setTipoCombustible(f.getTipoCombustible());
         d.setGalones(f.getGalones());
         d.setPrecioGalon(f.getPrecioGalon());

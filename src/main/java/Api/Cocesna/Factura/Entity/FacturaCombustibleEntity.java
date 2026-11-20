@@ -1,5 +1,6 @@
 package Api.Cocesna.Factura.Entity;
 
+import Api.Cocesna.Sitio.Entity.SitioEntity;
 import Api.Cocesna.Usuario.Entity.UsuarioEntity;
 import Api.Cocesna.Vehiculo.Entity.VehiculoEntity;
 import jakarta.persistence.*;
@@ -32,9 +33,17 @@ public class FacturaCombustibleEntity {
 
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "FK_VEHICULO", nullable = false)
+    /** Placa del vehiculo. Nula cuando la factura es de una planta (sitio). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "FK_VEHICULO")
     private VehiculoEntity vehiculo;
+
+    /** Sitio (planta de emergencia) al que pertenece la factura. Nulo cuando la factura es de un vehiculo. */
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "FK_SITIO")
+    private SitioEntity sitio;
 
     @Column(name = "TIPO_COMBUSTIBLE", length = 30)
     private String tipoCombustible;
@@ -57,6 +66,18 @@ public class FacturaCombustibleEntity {
 
     @Column(name = "CUPONES", length = 300)
     private String cupones;
+
+    /** Kilometraje del tablero al iniciar el llenado (solo facturas de vehiculo). */
+    @Column(name = "KM_INICIAL", precision = 10, scale = 1)
+    private Double kmInicial;
+
+    /** Kilometraje del tablero al terminar el llenado. Siempre >= kmInicial. */
+    @Column(name = "KM_FINAL", precision = 10, scale = 1)
+    private Double kmFinal;
+
+    /** Mes en que se liquida la factura, "yyyy-MM". Por defecto el de emision; una factura anterior puede liquidarse despues. */
+    @Column(name = "MES_LIQUIDACION", nullable = false, length = 7)
+    private String mesLiquidacion;
 
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
