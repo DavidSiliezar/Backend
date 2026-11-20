@@ -68,11 +68,11 @@ public class FacturaCombustibleEntity {
     private String cupones;
 
     /** Kilometraje del tablero al iniciar el llenado (solo facturas de vehiculo). */
-    @Column(name = "KM_INICIAL", precision = 10, scale = 1)
+    @Column(name = "KM_INICIAL")
     private Double kmInicial;
 
     /** Kilometraje del tablero al terminar el llenado. Siempre >= kmInicial. */
-    @Column(name = "KM_FINAL", precision = 10, scale = 1)
+    @Column(name = "KM_FINAL")
     private Double kmFinal;
 
     /** Mes en que se liquida la factura, "yyyy-MM". Por defecto el de emision; una factura anterior puede liquidarse despues. */
