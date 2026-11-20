@@ -8,6 +8,7 @@ import Api.Cocesna.Factura.Repository.FacturaCombustibleRepository;
 import Api.Cocesna.Factura.Service.FacturaCombustibleService;
 import Api.Cocesna.Sitio.Entity.SitioEntity;
 import Api.Cocesna.Sitio.Repository.SitioRepository;
+import Api.Cocesna.ValeControl.Service.ValeControlService;
 import Api.Cocesna.Usuario.Repository.UsuarioRepository;
 import Api.Cocesna.Vehiculo.Entity.VehiculoEntity;
 import Api.Cocesna.Vehiculo.Repository.VehiculoRepository;
@@ -31,6 +32,7 @@ class FacturaCombustibleServiceTest {
     private UsuarioRepository usuarioRepo;
     private CombustibleRepository combustibleRepo;
     private SitioRepository sitioRepo;
+    private ValeControlService vales;
     private FacturaCombustibleService service;
 
     @BeforeEach
@@ -40,7 +42,8 @@ class FacturaCombustibleServiceTest {
         usuarioRepo = mock(UsuarioRepository.class);
         combustibleRepo = mock(CombustibleRepository.class);
         sitioRepo = mock(SitioRepository.class);
-        service = new FacturaCombustibleService(repo, vehiculoRepo, usuarioRepo, combustibleRepo, sitioRepo);
+        vales = mock(ValeControlService.class);
+        service = new FacturaCombustibleService(repo, vehiculoRepo, usuarioRepo, combustibleRepo, sitioRepo, vales);
 
         VehiculoEntity v = new VehiculoEntity();
         v.setIdVehiculo(7);
@@ -248,6 +251,41 @@ class FacturaCombustibleServiceTest {
         d.setKmInicial(1.0);
         d.setKmFinal(2.0);
         assertThrows(IllegalArgumentException.class, () -> service.crear(d, "x@x.com"));
+    }
+
+    @Test
+    @DisplayName("Los cupones de la factura se ligan al inventario de vales")
+    void ligaValesDeLosCupones() {
+        service.crear(factura18154(), "x@x.com");
+        verify(vales).sincronizarConFactura(any(FacturaCombustibleEntity.class));
+    }
+
+    @Test
+    @DisplayName("Sin cupones no se toca el inventario de vales")
+    void sinCuponesNoConsultaVales() {
+        FacturaCombustibleDTO d = factura18154();
+        d.setCupones(null);
+        service.crear(d, "x@x.com");
+        verify(vales, never()).sincronizarConFactura(any());
+    }
+
+    @Test
+    @DisplayName("Un fallo en el inventario de vales no impide guardar la factura")
+    void falloDeValesNoBloquea() {
+        when(vales.sincronizarConFactura(any())).thenThrow(new RuntimeException("tabla no existe"));
+        assertDoesNotThrow(() -> service.crear(factura18154(), "x@x.com"));
+        verify(repo).save(any(FacturaCombustibleEntity.class));
+    }
+
+    @Test
+    @DisplayName("Al eliminar una factura se liberan sus vales")
+    void liberaValesAlEliminar() {
+        FacturaCombustibleEntity f = new FacturaCombustibleEntity();
+        f.setIdFactura(5);
+        when(repo.findById(5)).thenReturn(Optional.of(f));
+        service.eliminar(5);
+        verify(vales).liberarDeFactura(5);
+        verify(repo).delete(f);
     }
 
     @Test

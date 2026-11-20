@@ -9,6 +9,9 @@ import Api.Cocesna.Factura.Repository.FacturaCombustibleRepository;
 import Api.Cocesna.Notificacion.Service.NotificacionService;
 import Api.Cocesna.Sitio.Entity.SitioEntity;
 import Api.Cocesna.Sitio.Repository.SitioRepository;
+import Api.Cocesna.ValeControl.Service.ValeControlService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import Api.Cocesna.Usuario.Entity.UsuarioEntity;
 import Api.Cocesna.Usuario.Repository.UsuarioRepository;
 import Api.Cocesna.Vehiculo.Entity.VehiculoEntity;
@@ -40,10 +43,14 @@ public class FacturaCombustibleService {
     private final UsuarioRepository usuarioRepo;
     private final CombustibleRepository combustibleRepo;
     private final SitioRepository sitioRepo;
+    private final ValeControlService vales;
+
+    private static final Logger LOG = LoggerFactory.getLogger(FacturaCombustibleService.class);
 
     public FacturaCombustibleService(FacturaCombustibleRepository repo, VehiculoRepository vehiculoRepo,
                                      UsuarioRepository usuarioRepo, CombustibleRepository combustibleRepo,
-                                     SitioRepository sitioRepo) {
+                                     SitioRepository sitioRepo, ValeControlService vales) {
+        this.vales = vales;
         this.repo = repo;
         this.vehiculoRepo = vehiculoRepo;
         this.usuarioRepo = usuarioRepo;
@@ -79,7 +86,9 @@ public class FacturaCombustibleService {
         FacturaCombustibleEntity f = new FacturaCombustibleEntity();
         aplicar(f, dto, numero);
         f.setRegistradaPor(usuarioRepo.findByCorreoIgnoreCase(correo).orElse(null));
-        return aDTO(repo.save(f));
+        FacturaCombustibleEntity guardada = repo.save(f);
+        vincularVales(guardada, null);
+        return aDTO(guardada);
     }
 
     @Transactional
@@ -90,15 +99,36 @@ public class FacturaCombustibleService {
         repo.findByNumeroFacturaIgnoreCase(numero).ifPresent(otra -> {
             if (!otra.getIdFactura().equals(id)) throw new IllegalArgumentException("Ya existe una factura con el numero " + numero);
         });
+        String cuponesAntes = f.getCupones();
         aplicar(f, dto, numero);
-        return aDTO(repo.save(f));
+        FacturaCombustibleEntity guardada = repo.save(f);
+        vincularVales(guardada, cuponesAntes);
+        return aDTO(guardada);
     }
 
     @Transactional
     public void eliminar(Integer id) {
         FacturaCombustibleEntity f = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Factura no encontrada con ID: " + id));
+        try {
+            vales.liberarDeFactura(id);   // los vales ligados a la factura vuelven a quedar disponibles
+        } catch (RuntimeException e) {
+            LOG.warn("No se pudieron liberar los vales de la factura {}: {}", id, e.getMessage());
+        }
         repo.delete(f);
+    }
+
+    /**
+     * Los codigos escritos en "cupones" quedan ligados a la factura como vales usados (control de inventario).
+     * Solo se consulta el inventario si la factura tiene o tenia cupones; un fallo ahi no impide guardar la factura.
+     */
+    private void vincularVales(FacturaCombustibleEntity f, String cuponesAntes) {
+        if ((cuponesAntes == null || cuponesAntes.isBlank()) && (f.getCupones() == null || f.getCupones().isBlank())) return;
+        try {
+            vales.sincronizarConFactura(f);
+        } catch (RuntimeException e) {
+            LOG.warn("No se pudieron ligar los vales de la factura {}: {}", f.getNumeroFactura(), e.getMessage());
+        }
     }
 
     // ------------------------------------------------------------------ validacion
