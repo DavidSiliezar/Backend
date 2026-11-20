@@ -5,6 +5,8 @@ import Api.Cocesna.Combustible.Repository.CombustibleRepository;
 import Api.Cocesna.Factura.Entity.FacturaCombustibleEntity;
 import Api.Cocesna.Factura.Repository.FacturaCombustibleRepository;
 import Api.Cocesna.ReporteCombustible.DTO.ReporteCombustibleDTO.*;
+import Api.Cocesna.ReporteCombustible.Entity.AjusteLiquidacionEntity;
+import Api.Cocesna.ReporteCombustible.Repository.AjusteLiquidacionRepository;
 import Api.Cocesna.ReporteCombustible.Service.ReporteCombustibleService;
 import Api.Cocesna.Sitio.Entity.SitioEntity;
 import Api.Cocesna.Uso.Entity.UsoVehiculoEntity;
@@ -33,6 +35,7 @@ class ReporteCombustibleServiceTest {
     private final List<FacturaCombustibleEntity> facturas = new ArrayList<>();
     private final List<CombustibleEntity> cargas = new ArrayList<>();
     private final List<UsoVehiculoEntity> usos = new ArrayList<>();
+    private final List<AjusteLiquidacionEntity> ajustes = new ArrayList<>();
     private ReporteCombustibleService service;
     private VehiculoEntity mi1510;
     private SitioEntity aies;
@@ -108,7 +111,9 @@ class ReporteCombustibleServiceTest {
         when(facturaRepo.filtrar(any(), any(), any())).thenReturn(facturas);
         when(combustibleRepo.conOdometro()).thenReturn(cargas);
         when(usoRepo.findAllByOrderByFechaSalidaDesc()).thenReturn(usos);
-        service = new ReporteCombustibleService(facturaRepo, combustibleRepo, usoRepo, 10, "1330000004");
+        AjusteLiquidacionRepository ajusteRepo = mock(AjusteLiquidacionRepository.class);
+        when(ajusteRepo.findByMesOrderByIdAjusteAsc(any())).thenAnswer(inv -> ajustes);
+        service = new ReporteCombustibleService(facturaRepo, combustibleRepo, usoRepo, ajusteRepo, 10, "1330000004");
     }
 
     @Test
@@ -193,6 +198,75 @@ class ReporteCombustibleServiceTest {
     void advertenciaSinCentroCosto() {
         aies.setCentroCosto(null);
         assertTrue(service.sitios(YearMonth.of(2026, 10)).advertencias().stream().anyMatch(a -> a.contains("centro de costo")));
+    }
+
+    private VehiculoEntity vehiculoConFacturasDeKm() {
+        VehiculoEntity v = new VehiculoEntity();
+        v.setIdVehiculo(4);
+        v.setPlaca("MI-2150");
+        v.setKilometraje(1850.0);
+        // (emision, galones, km inicial, km final, mes de liquidacion)
+        facturaKm(21, "K-1", "2026-10-05", "10", 1000, 1200, "2026-10", v);
+        facturaKm(22, "K-2", "2026-10-20", "20", 1200, 1700, "2026-10", v);
+        facturaKm(23, "K-0", "2026-09-28", "5", 900, 1000, "2026-10", v);    // anterior, se liquida en octubre
+        facturaKm(24, "K-3", "2026-10-30", "10", 1700, 1850, "2026-11", v);  // se liquida en noviembre
+        return v;
+    }
+
+    private void facturaKm(int id, String numero, String dia, String galones, int kmInicial, int kmFinal, String mes, VehiculoEntity v) {
+        FacturaCombustibleEntity f = new FacturaCombustibleEntity();
+        f.setIdFactura(id);
+        f.setNumeroFactura(numero);
+        f.setFechaEmision(LocalDate.parse(dia));
+        f.setVehiculo(v);
+        f.setGalones(new BigDecimal(galones));
+        f.setPrecioGalon(new BigDecimal("4.0000"));
+        f.setFovial(BigDecimal.ZERO);
+        f.setCotrans(BigDecimal.ZERO);
+        f.setTotal(new BigDecimal(galones).multiply(new BigDecimal("4")));
+        f.setKmInicial((double) kmInicial);
+        f.setKmFinal((double) kmFinal);
+        f.setMesLiquidacion(mes);
+        facturas.add(f);
+    }
+
+    @Test
+    @DisplayName("Medicion con km de la factura: rendimiento = km del mes entre galones del mes, segun el mes de liquidacion")
+    void medicionConKmDeFactura() {
+        vehiculoConFacturasDeKm();
+        MedicionVehiculo oct = service.medicion(YearMonth.of(2026, 10)).vehiculos().stream()
+                .filter(x -> x.placa().equals("MI-2150")).findFirst().orElseThrow();
+        assertEquals(3, oct.filas().size());                 // K-0 (de septiembre) se liquida en octubre
+        assertEquals(800.0, oct.totalKm(), 0.001);           // 100 + 200 + 500
+        assertEquals(35.0, oct.totalGalones(), 0.001);
+        assertEquals(22.857, oct.rendimiento(), 0.001);      // 800 / 35
+        MedicionVehiculo nov = service.medicion(YearMonth.of(2026, 11)).vehiculos().stream()
+                .filter(x -> x.placa().equals("MI-2150")).findFirst().orElseThrow();
+        assertEquals(1, nov.filas().size());
+        assertEquals(15.0, nov.rendimiento(), 0.001);        // 150 / 10
+    }
+
+    @Test
+    @DisplayName("Con km de la factura, el rendimiento por periodo y el cuadre los usan completos")
+    void rendimientoYCuadreConKmDeFactura() {
+        vehiculoConFacturasDeKm();
+        FilaRendimiento r = service.rendimiento("mes", LocalDate.of(2026, 10, 20)).stream()
+                .filter(x -> x.placa().equals("MI-2150")).findFirst().orElseThrow();
+        assertEquals(850.0, r.km(), 0.001);                  // K-1 (200) + K-2 (500) + K-3 (150): emitidas en octubre
+        assertEquals(40.0, r.galones(), 0.001);
+        FilaCuadre c = service.cuadre(YearMonth.of(2026, 10)).stream()
+                .filter(x -> x.placa().equals("MI-2150")).findFirst().orElseThrow();
+        assertEquals(800.0, c.kmCargas(), 0.001);
+        assertEquals(3, c.facturas());
+    }
+
+    @Test
+    @DisplayName("Las facturas sin km conservan el calculo por odometro de siempre")
+    void sinKmSigueIgual() {
+        vehiculoConFacturasDeKm();
+        MedicionVehiculo v = service.medicion(YearMonth.of(2026, 10)).vehiculos().stream()
+                .filter(x -> x.placa().equals("MI-1510")).findFirst().orElseThrow();
+        assertEquals(871.0, v.totalKm(), 0.001);
     }
 
     private void facturaDePlanta(int id, String numero, String dia, String total, String mesLiquidacion, SitioEntity sitio) {

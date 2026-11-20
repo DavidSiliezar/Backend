@@ -5,6 +5,8 @@ import Api.Cocesna.Combustible.Repository.CombustibleRepository;
 import Api.Cocesna.Factura.Entity.FacturaCombustibleEntity;
 import Api.Cocesna.Factura.Repository.FacturaCombustibleRepository;
 import Api.Cocesna.ReporteCombustible.DTO.ReporteCombustibleDTO.*;
+import Api.Cocesna.ReporteCombustible.Entity.AjusteLiquidacionEntity;
+import Api.Cocesna.ReporteCombustible.Repository.AjusteLiquidacionRepository;
 import Api.Cocesna.Sitio.Entity.SitioEntity;
 import Api.Cocesna.Uso.Entity.UsoVehiculoEntity;
 import Api.Cocesna.Uso.Repository.UsoVehiculoRepository;
@@ -42,27 +44,48 @@ public class ReporteCombustibleService {
     private final FacturaCombustibleRepository facturaRepo;
     private final CombustibleRepository combustibleRepo;
     private final UsoVehiculoRepository usoRepo;
+    private final AjusteLiquidacionRepository ajusteRepo;
     private final double toleranciaKm;
     private final String cuentaHaber;
 
     public ReporteCombustibleService(FacturaCombustibleRepository facturaRepo, CombustibleRepository combustibleRepo,
-                                     UsoVehiculoRepository usoRepo,
+                                     UsoVehiculoRepository usoRepo, AjusteLiquidacionRepository ajusteRepo,
                                      @Value("${combustible.cuadre.tolerancia-km:10}") double toleranciaKm,
                                      @Value("${combustible.sap.cuenta-haber:1330000004}") String cuentaHaber) {
         this.facturaRepo = facturaRepo;
         this.combustibleRepo = combustibleRepo;
         this.usoRepo = usoRepo;
+        this.ajusteRepo = ajusteRepo;
         this.toleranciaKm = toleranciaKm;
         this.cuentaHaber = cuentaHaber;
     }
 
     // ------------------------------------------------------------------ datos base
 
-    /** Un llenado ya con sus km: odometro al cargar y odometro del siguiente llenado. */
-    private record Llenado(FacturaCombustibleEntity factura, Double kmInicio, Double kmFinal, LocalDate fin,
+    /**
+     * Un llenado ya con sus km. Si la factura trae km inicial y final (capturados al registrarla), esos son los km del
+     * llenado y ocurrieron entre la factura anterior ({@code desde}) y la fecha de esta. Si no, se miden con el odometro
+     * de las cargas: desde el llenado hasta el odometro del siguiente.
+     */
+    private record Llenado(FacturaCombustibleEntity factura, Double kmInicio, Double kmFinal, LocalDate desde, LocalDate fin,
                            boolean parcial) {
         double galones() { return factura.getGalones().doubleValue(); }
         Double kmTotal() { return (kmInicio == null || kmFinal == null || kmFinal < kmInicio) ? null : kmFinal - kmInicio; }
+
+        /** true si los km vienen de la propia factura (km inicial y final capturados). */
+        boolean deFactura() { return factura.getKmInicial() != null && factura.getKmFinal() != null; }
+
+        /**
+         * Mes en que cuenta el llenado. Con km de factura: su mes de liquidacion. Sin ellos se conserva la regla de siempre (el
+         * mes en que termina el llenado), salvo que la factura se haya liquidado a proposito en otro mes.
+         */
+        YearMonth mes() {
+            String liq = factura.getMesLiquidacion();
+            YearMonth emision = YearMonth.from(factura.getFechaEmision());
+            if (deFactura()) return liq != null ? YearMonth.parse(liq) : emision;
+            if (liq != null && !liq.equals(emision.toString())) return YearMonth.parse(liq);
+            return YearMonth.from(fin);
+        }
     }
 
     private record Datos(Map<Integer, List<FacturaCombustibleEntity>> facturasPorVehiculo,
@@ -128,15 +151,21 @@ public class ReporteCombustibleService {
         for (int i = 0; i < facturas.size(); i++) {
             FacturaCombustibleEntity f = facturas.get(i);
             Integer idV = f.getVehiculo().getIdVehiculo();
+            if (f.getKmInicial() != null && f.getKmFinal() != null) {
+                // km capturados en la factura: son los de este llenado, entre la factura anterior y esta
+                LocalDate desde = i > 0 ? facturas.get(i - 1).getFechaEmision() : f.getFechaEmision();
+                r.add(new Llenado(f, f.getKmInicial(), f.getKmFinal(), desde, f.getFechaEmision(), false));
+                continue;
+            }
             Double ini = odometroDe(f, datos.cargasPorVehiculo().get(idV));
             if (i + 1 < facturas.size()) {
                 FacturaCombustibleEntity sig = facturas.get(i + 1);
                 Double fin = odometroDe(sig, datos.cargasPorVehiculo().get(idV));
-                r.add(new Llenado(f, ini, fin, sig.getFechaEmision(), false));
+                r.add(new Llenado(f, ini, fin, f.getFechaEmision(), sig.getFechaEmision(), false));
             } else {
                 LocalDate fin = limiteAbierto.isAfter(hoy) ? hoy : limiteAbierto;
                 if (fin.isBefore(f.getFechaEmision())) fin = f.getFechaEmision();
-                r.add(new Llenado(f, ini, kmAl(f.getVehiculo(), fin, datos.usosPorVehiculo().get(idV)), fin, true));
+                r.add(new Llenado(f, ini, kmAl(f.getVehiculo(), fin, datos.usosPorVehiculo().get(idV)), f.getFechaEmision(), fin, true));
             }
         }
         return r;
@@ -197,7 +226,7 @@ public class ReporteCombustibleService {
             List<FilaMedicion> filas = new ArrayList<>();
             double cupones = 0, fovial = 0, cotrans = 0, galones = 0, km = 0, galonesConKm = 0;
             for (Llenado l : todos) {
-                if (!YearMonth.from(l.fin()).equals(mes)) continue;
+                if (!l.mes().equals(mes)) continue;
                 FacturaCombustibleEntity f = l.factura();
                 Double kmT = l.kmTotal();
                 Double rend = (kmT != null && f.getGalones().signum() > 0) ? kmT / l.galones() : null;
@@ -236,7 +265,11 @@ public class ReporteCombustibleService {
             for (Llenado l : llenados(facturas, datos, hoy, hoy)) {
                 Double kmT = l.kmTotal();
                 if (kmT == null) continue;
-                LocalDate ini = l.factura().getFechaEmision(), fin = l.fin();
+                if (l.deFactura()) {   // km de la factura: cuentan completos en el periodo de su fecha
+                    if (!l.fin().isBefore(desde) && l.fin().isBefore(hasta)) { km += kmT; gal += l.galones(); }
+                    continue;
+                }
+                LocalDate ini = l.desde(), fin = l.fin();
                 long dias = Math.max(1, ChronoUnit.DAYS.between(ini, fin));
                 LocalDate a = ini.isAfter(desde) ? ini : desde;
                 LocalDate b = fin.isBefore(hasta) ? fin : hasta;
@@ -293,10 +326,10 @@ public class ReporteCombustibleService {
             LocalDate ventanaDesde = null, ventanaHasta = null;
             int nFacturas = 0;
             for (Llenado l : llenados(facturas, datos, hoy, mes.atEndOfMonth())) {
-                if (!YearMonth.from(l.fin()).equals(mes) || l.kmTotal() == null) continue;
+                if (!l.mes().equals(mes) || l.kmTotal() == null) continue;
                 kmCargas += l.kmTotal();
                 nFacturas++;
-                LocalDate ini = l.factura().getFechaEmision();
+                LocalDate ini = l.desde();
                 if (ventanaDesde == null || ini.isBefore(ventanaDesde)) ventanaDesde = ini;
                 if (ventanaHasta == null || l.fin().isAfter(ventanaHasta)) ventanaHasta = l.fin();
             }
@@ -339,7 +372,22 @@ public class ReporteCombustibleService {
     }
 
     public Sitios sitios(YearMonth mes) {
+        return sitios(mes, true);
+    }
+
+    /**
+     * Hojas por sitio, liquidacion y SAP del mes. Con {@code conAjustes} se usan los ajustes de rendimiento y precio que se
+     * guardaron para cuadrar la liquidacion; sin ellos sale el calculo "puro" con los datos reales.
+     */
+    public Sitios sitios(YearMonth mes, boolean conAjustes) {
         Datos datos = cargarDatos();
+        Map<Integer, AjusteLiquidacionEntity> ajustes = new HashMap<>();
+        if (conAjustes) {
+            for (AjusteLiquidacionEntity a : ajusteRepo.findByMesOrderByIdAjusteAsc(mes.toString())) {
+                ajustes.put(a.getVehiculo().getIdVehiculo(), a);
+            }
+        }
+        Set<String> conAjuste = new TreeSet<>();
         Map<Integer, Double> rendimientoMes = new HashMap<>();
         for (MedicionVehiculo mv : medicion(mes).vehiculos()) {
             if (mv.rendimientoUsado() != null) rendimientoMes.put(mv.idVehiculo(), mv.rendimientoUsado());
@@ -358,6 +406,12 @@ public class ReporteCombustibleService {
             Integer idV = u.getVehiculo().getIdVehiculo();
             Double rend = u.getVehiculo().getRendimientoManual() != null ? u.getVehiculo().getRendimientoManual() : rendimientoMes.get(idV);
             Double precio = precioVigente(datos.facturasPorVehiculo().get(idV), ds);
+            AjusteLiquidacionEntity aj = ajustes.get(idV);
+            if (aj != null) {   // ajuste guardado para cuadrar la liquidacion: manda sobre el rendimiento y el precio calculados
+                if (aj.getRendimiento() != null) rend = aj.getRendimiento().doubleValue();
+                if (aj.getPrecio() != null) precio = aj.getPrecio().doubleValue();
+                conAjuste.add(u.getVehiculo().getPlaca());
+            }
             boolean falta = rend == null || rend <= 0 || precio == null;
             if (falta) sinRend.add(u.getVehiculo().getPlaca());
             Double galones = falta ? null : km / rend;
@@ -368,6 +422,10 @@ public class ReporteCombustibleService {
         }
         if (!sinRend.isEmpty()) {
             advertencias.add("Sin rendimiento o sin factura para valorar los viajes de: " + String.join(", ", sinRend));
+        }
+        if (!conAjuste.isEmpty()) {
+            advertencias.add("Se aplicaron ajustes de rendimiento o precio para cuadrar la liquidacion en: " + String.join(", ", conAjuste)
+                    + " (ver el cuadre de liquidacion, donde queda el motivo de cada ajuste).");
         }
 
         List<SitioReporte> reportes = new ArrayList<>();

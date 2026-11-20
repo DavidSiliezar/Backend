@@ -10,6 +10,11 @@ import java.util.List;
 
 public interface SolicitudValeRepository extends JpaRepository<SolicitudValeEntity, Integer> {
 
+    /** Total de las solicitudes de vales aprobadas con fecha de resolucion (o de solicitud) dentro de [desde, hasta). */
+    @Query("SELECT COALESCE(SUM(s.total), 0) FROM SolicitudValeEntity s WHERE s.estado = 'Aprobada' "
+            + "AND COALESCE(s.fechaResolucion, s.fechaSolicitud) >= :desde AND COALESCE(s.fechaResolucion, s.fechaSolicitud) < :hasta")
+    java.math.BigDecimal aprobadoEntre(@Param("desde") java.util.Date desde, @Param("hasta") java.util.Date hasta);
+
     @EntityGraph(attributePaths = {"solicitante", "resolvio", "entregarA", "detalles", "detalles.vehiculo"})
     @Query("SELECT DISTINCT s FROM SolicitudValeEntity s WHERE (:estado IS NULL OR s.estado = :estado) ORDER BY s.fechaSolicitud DESC")
     List<SolicitudValeEntity> listar(@Param("estado") String estado);
