@@ -195,6 +195,57 @@ class ReporteCombustibleServiceTest {
         assertTrue(service.sitios(YearMonth.of(2026, 10)).advertencias().stream().anyMatch(a -> a.contains("centro de costo")));
     }
 
+    private void facturaDePlanta(int id, String numero, String dia, String total, String mesLiquidacion, SitioEntity sitio) {
+        FacturaCombustibleEntity f = new FacturaCombustibleEntity();
+        f.setIdFactura(id);
+        f.setNumeroFactura(numero);
+        f.setFechaEmision(LocalDate.parse(dia));
+        f.setSitio(sitio);
+        f.setGalones(new BigDecimal("75.0000"));
+        f.setPrecioGalon(new BigDecimal("4.0000"));
+        f.setFovial(new BigDecimal("5.0000"));
+        f.setCotrans(new BigDecimal("5.0000"));
+        f.setTotal(new BigDecimal(total));
+        f.setMesLiquidacion(mesLiquidacion);
+        facturas.add(f);
+    }
+
+    @Test
+    @DisplayName("Plantas: agrupa por sitio las facturas que se liquidan en el mes y no mezcla las de vehiculos")
+    void plantasPorMesDeLiquidacion() {
+        SitioEntity radar = new SitioEntity();
+        radar.setIdSitio(5);
+        radar.setNombre("Cabecera Radar");
+        radar.setCentroCosto("413300");
+        facturaDePlanta(10, "P-1", "2026-10-03", "310.00", "2026-10", radar);
+        facturaDePlanta(11, "P-2", "2026-10-20", "100.00", "2026-10", radar);
+        facturaDePlanta(12, "P-0", "2026-09-28", "200.00", "2026-10", radar);   // anterior, se liquida en octubre
+        facturaDePlanta(13, "P-3", "2026-10-25", "999.00", "2026-11", radar);   // se liquida en noviembre
+        Plantas p = service.plantas(YearMonth.of(2026, 10));
+        assertEquals(1, p.plantas().size());
+        PlantaReporte r = p.plantas().get(0);
+        assertEquals("Cabecera Radar", r.nombre());
+        assertEquals("413300", r.centroCosto());
+        assertEquals(3, r.facturas().size());
+        assertEquals("P-0", r.facturas().get(0).numeroFactura());   // ordenadas por fecha de emision
+        assertEquals(610.0, r.total(), 0.001);
+        assertEquals(610.0, p.total(), 0.001);
+        assertEquals(225.0, r.galones(), 0.001);
+        assertTrue(service.plantas(YearMonth.of(2026, 8)).plantas().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Las facturas de planta no entran en los reportes por vehiculo")
+    void plantasNoRompenReportesDeVehiculos() {
+        SitioEntity radar = new SitioEntity();
+        radar.setIdSitio(5);
+        radar.setNombre("Cabecera Radar");
+        facturaDePlanta(10, "P-1", "2026-10-03", "310.00", "2026-10", radar);
+        assertEquals(1, service.medicion(YearMonth.of(2026, 10)).vehiculos().size());
+        assertFalse(service.cuadre(YearMonth.of(2026, 10)).isEmpty());
+        assertFalse(service.rendimiento("mes", LocalDate.of(2026, 10, 20)).isEmpty());
+    }
+
     @Test
     @DisplayName("Rendimiento por periodo: el anio da el promedio de la medicion y todos los periodos responden")
     void rendimientoPorPeriodo() {

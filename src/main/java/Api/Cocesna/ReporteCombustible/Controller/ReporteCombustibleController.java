@@ -42,6 +42,12 @@ public class ReporteCombustibleController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.sitios(mes(mes))));
     }
 
+    /** Facturas de plantas (sitios) que se liquidan en el mes, por planta. */
+    @GetMapping("/plantas")
+    public ResponseEntity<ApiResponse<Plantas>> plantas(@RequestParam String mes) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.plantas(mes(mes))));
+    }
+
     @GetMapping("/cuadre")
     public ResponseEntity<ApiResponse<List<FilaCuadre>>> cuadre(@RequestParam String mes) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.cuadre(mes(mes))));

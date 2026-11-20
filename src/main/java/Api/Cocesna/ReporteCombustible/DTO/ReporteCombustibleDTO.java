@@ -40,6 +40,16 @@ public final class ReporteCombustibleDTO {
     public record Sitios(String mes, List<HojaSitios> hojas, List<LineaLiquidacion> liquidacion,
                          List<LineaSap> sap, String cuentaHaber, Double totalHaber, List<String> advertencias) {}
 
+    /** Una factura de planta (sitio) dentro del reporte de plantas. */
+    public record FilaPlanta(Integer idFactura, String numeroFactura, LocalDate fecha, String tipoCombustible,
+                             Double galones, Double precioGalon, Double fovial, Double cotrans, Double total, String cupones) {}
+
+    /** Facturas de una planta (sitio) que se liquidan en el mes. */
+    public record PlantaReporte(Integer idSitio, String nombre, String cuentaContable, String centroCosto, String hojaReporte,
+                                List<FilaPlanta> facturas, Double galones, Double total) {}
+
+    public record Plantas(String mes, List<PlantaReporte> plantas, Double total) {}
+
     public record FilaCuadre(Integer idVehiculo, String placa, Double kmSalidas, Double kmCargas, Double diferenciaKm,
                              Double toleranciaKm, String estado, int cargas, int facturas) {}
 

@@ -150,6 +150,41 @@ public class ReporteCombustibleService {
         return b == null ? 0 : b.doubleValue();
     }
 
+    // ------------------------------------------------------------------ plantas de emergencia
+
+    /**
+     * Facturas de plantas (sitios) que se liquidan en el mes, agrupadas por planta. Una factura de planta lleva sitio en
+     * lugar de placa y se paga con vales como las de los vehiculos. Se agrupa por el MES DE LIQUIDACION de la factura.
+     */
+    public Plantas plantas(YearMonth mes) {
+        String clave = mes.toString();
+        Map<Integer, List<FacturaCombustibleEntity>> porSitio = new LinkedHashMap<>();
+        for (FacturaCombustibleEntity f : facturaRepo.filtrar(null, null, null)) {
+            if (f.getSitio() == null || !clave.equals(f.getMesLiquidacion())) continue;
+            porSitio.computeIfAbsent(f.getSitio().getIdSitio(), k -> new ArrayList<>()).add(f);
+        }
+        List<PlantaReporte> res = new ArrayList<>();
+        double totalGeneral = 0;
+        for (List<FacturaCombustibleEntity> lista : porSitio.values()) {
+            lista.sort(Comparator.comparing(FacturaCombustibleEntity::getFechaEmision)
+                    .thenComparing(FacturaCombustibleEntity::getIdFactura));
+            SitioEntity s = lista.get(0).getSitio();
+            List<FilaPlanta> filas = new ArrayList<>();
+            double galones = 0, total = 0;
+            for (FacturaCombustibleEntity f : lista) {
+                filas.add(new FilaPlanta(f.getIdFactura(), f.getNumeroFactura(), f.getFechaEmision(), f.getTipoCombustible(),
+                        d(f.getGalones()), d(f.getPrecioGalon()), d(f.getFovial()), d(f.getCotrans()), d(f.getTotal()), f.getCupones()));
+                galones += d(f.getGalones());
+                total += d(f.getTotal());
+            }
+            res.add(new PlantaReporte(s.getIdSitio(), s.getNombre(), s.getCuentaContable(), s.getCentroCosto(), s.getHojaReporte(),
+                    filas, r4(galones), r4(total)));
+            totalGeneral += total;
+        }
+        res.sort(Comparator.comparing((PlantaReporte p) -> p.nombre() == null ? "" : p.nombre(), String.CASE_INSENSITIVE_ORDER));
+        return new Plantas(clave, res, r4(totalGeneral));
+    }
+
     // ------------------------------------------------------------------ medicion
 
     public Medicion medicion(YearMonth mes) {
