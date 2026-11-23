@@ -20,8 +20,8 @@ public final class LiquidacionDTO {
     public record FilaVehiculo(Integer idVehiculo, String placa, Double km, Double rendimientoBase, Double rendimiento,
                                Double precioBase, Double precio, Double valorBase, Double valor, boolean ajustado, Integer idAjuste) {}
 
-    /** Cambio minimo de PRECIO por galon de un vehiculo con el que el total llega al objetivo (el rendimiento no se toca). */
-    public record Sugerencia(Integer idVehiculo, String placa, Double precioActual, Double precioSugerido,
+    /** Cambio minimo de rendimiento de un vehiculo con el que el total llega al objetivo. */
+    public record Sugerencia(Integer idVehiculo, String placa, Double rendimientoActual, Double rendimientoSugerido,
                              Double cambioPorcentaje, Double valorNuevo, Double totalNuevo, Double diferenciaResidual,
                              boolean cambioGrande) {}
 

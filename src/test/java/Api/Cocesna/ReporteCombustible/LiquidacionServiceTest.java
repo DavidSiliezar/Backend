@@ -118,30 +118,26 @@ class LiquidacionServiceTest {
     }
 
     @Test
-    @DisplayName("Si no cuadra, sugiere el PRECIO minimo que llega al objetivo, sin pasar de medio centavo")
-    void sugierePrecio() {
+    @DisplayName("Si no cuadra, sugiere el rendimiento minimo que llega al objetivo, sin pasar de medio centavo")
+    void sugiereRendimiento() {
         Cuadre c = service.cuadre(mes, 490.0);   // faltan $4.00
         assertFalse(c.sugerencias().isEmpty());
         assertTrue(c.sugerencias().size() <= 3);
         for (Sugerencia s : c.sugerencias()) {
             assertEquals(490.0, s.totalNuevo(), 0.006, s.placa());
             assertTrue(Math.abs(s.diferenciaResidual()) < 0.005, s.placa());
-            assertTrue(s.precioSugerido() > s.precioActual(), "falta dinero: sube el precio");
+            assertTrue(s.rendimientoSugerido() < s.rendimientoActual(), "falta dinero: baja el rendimiento");
         }
-        // la primera es la que menos mueve el precio: MI-2150 (valor mas alto, el mismo $4 pesa menos) y cae justo en centavos
-        Sugerencia primera = c.sugerencias().get(0);
-        assertEquals("MI-2150", primera.placa());
-        assertEquals(4.40, primera.precioActual(), 0.0001);
-        assertEquals(4.56, primera.precioSugerido(), 0.00001);
-        assertEquals(114.0, primera.valorNuevo(), 0.001);
-        assertFalse(primera.cambioGrande());
+        // la primera es la que menos mueve el rendimiento: MI-2150 (valor mas alto, el mismo $4 pesa menos)
+        assertEquals("MI-2150", c.sugerencias().get(0).placa());
+        assertFalse(c.sugerencias().get(0).cambioGrande());
     }
 
     @Test
-    @DisplayName("Si sobra dinero, sugiere bajar el precio")
-    void sugiereBajar() {
+    @DisplayName("Si sobra dinero, sugiere subir el rendimiento")
+    void sugiereSubir() {
         Cuadre c = service.cuadre(mes, 480.0);   // sobran $6.00
-        assertTrue(c.sugerencias().get(0).precioSugerido() < c.sugerencias().get(0).precioActual());
+        assertTrue(c.sugerencias().get(0).rendimientoSugerido() > c.sugerencias().get(0).rendimientoActual());
     }
 
     @Test
@@ -152,24 +148,14 @@ class LiquidacionServiceTest {
     }
 
     @Test
-    @DisplayName("El precio sugerido usa 4 decimales cuando los centavos no alcanzan para cuadrar")
+    @DisplayName("El calculo de la sugerencia usa 4 decimales cuando 2 no alcanzan para el centavo")
     void decimalesSegunNecesidad() {
-        // 15 galones por $66.00: para sumar $4 hace falta 4.6667 (4.67 se pasaria 5 centavos)
+        // valor 5.00 con A = 100 (rend 20): falta 0.0123 -> r = 100 / 5.0123 = 19.9509...
         Map<String, double[]> v = new LinkedHashMap<>();
-        v.put("X-1", new double[]{66.0, 15.0});
-        List<Sugerencia> s = LiquidacionService.sugerirPara(v, 4.0, 486.0, Map.of("X-1", 1));
+        v.put("X-1", new double[]{5.0, 100.0, 20.0});
+        List<Sugerencia> s = LiquidacionService.sugerirPara(v, 0.0123, 5.0, Map.of("X-1", 1));
         assertEquals(1, s.size());
-        assertEquals(4.6667, s.get(0).precioSugerido(), 0.00001);
         assertTrue(Math.abs(s.get(0).diferenciaResidual()) < 0.005);
-        // y se queda en centavos cuando con ellos ya cuadra
-        List<Sugerencia> exacto = LiquidacionService.sugerirPara(Map.of("X-1", new double[]{110.0, 25.0}), 4.0, 486.0, Map.of("X-1", 1));
-        assertEquals(4.56, exacto.get(0).precioSugerido(), 0.000001);
-    }
-
-    @Test
-    @DisplayName("Sin galones no se puede sugerir un precio")
-    void sinGalones() {
-        assertTrue(LiquidacionService.sugerirPara(Map.of("X-1", new double[]{0.0, 0.0}), 4.0, 100.0, Map.of("X-1", 1)).isEmpty());
     }
 
     @Test

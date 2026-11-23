@@ -25,9 +25,9 @@ import java.util.stream.Collectors;
 
 /**
  * Cuadre de la liquidacion mensual. El total de las hojas de sitio (vehiculos) mas el de las plantas debe igualar el valor de
- * los vales pedidos en el mes. Cuando no cuadra, se ajusta unos centavos el PRECIO por galon de un vehiculo (desde esta pantalla
- * no se mueve el rendimiento); aqui ese ajuste queda registrado con su motivo y quien lo hizo, y se sugiere el cambio minimo.
- * La Medicion no usa estos ajustes: siempre sale con los datos reales.
+ * los vales pedidos en el mes. Cuando no cuadra, se ajusta unos centavos el RENDIMIENTO (km por galon) de un vehiculo, como lo hace Ivette en los libros de
+ * sitios (el precio queda como opcion secundaria); aqui ese ajuste queda registrado con su motivo y quien lo hizo, y se sugiere el
+ * cambio minimo. La Medicion no usa estos ajustes: siempre sale con los datos reales.
  */
 @Service
 @Transactional(readOnly = true)
@@ -137,28 +137,26 @@ public class LiquidacionService {
     }
 
     /**
-     * Para cada vehiculo, el PRECIO por galon con el que su valor cambia justo lo que falta: valor = galones x precio, asi que
-     * precio nuevo = (valor + diferencia) / galones. Se redondea a centavos (2 decimales) y, si con eso queda medio centavo o mas
-     * de diferencia, se usan 4 decimales. El rendimiento no se toca. Se proponen los 3 vehiculos a los que menos hay que mover
-     * el precio. Cada arreglo trae {valor, galones}.
+     * Para cada vehiculo, el rendimiento con el que su valor cambia justo lo que falta: valor = A / rendimiento, asi que
+     * rendimiento nuevo = A / (valor + diferencia). Se redondea a 2 decimales y, si con eso queda mas de medio centavo de
+     * diferencia, se usan 4. Se proponen los 3 vehiculos a los que menos hay que mover el rendimiento.
      */
     public static List<Sugerencia> sugerirPara(Map<String, double[]> vehiculos, double diferencia, double total, Map<String, Integer> ids) {
         List<Sugerencia> res = new ArrayList<>();
         for (Map.Entry<String, double[]> e : vehiculos.entrySet()) {
-            double valor = e.getValue()[0], galones = e.getValue()[1];
-            if (galones <= 0 || valor <= 0) continue;
+            double valor = e.getValue()[0], a = e.getValue()[1], rend = e.getValue()[2];
+            if (a <= 0 || rend <= 0) continue;
             double valorObjetivo = valor + diferencia;
             if (valorObjetivo <= 0) continue;
-            double actual = valor / galones;
-            double nuevo = r2(valorObjetivo / galones);
-            double residual = valorObjetivo - galones * nuevo;
+            double nuevo = r2(a / valorObjetivo);
+            double residual = valorObjetivo - (nuevo > 0 ? a / nuevo : 0);
             if (nuevo <= 0 || Math.abs(residual) >= TOLERANCIA) {
-                nuevo = r4(valorObjetivo / galones);
-                residual = valorObjetivo - galones * nuevo;
+                nuevo = r4(a / valorObjetivo);
+                residual = valorObjetivo - a / nuevo;
             }
-            double cambio = (nuevo - actual) / actual;
-            double valorNuevo = galones * nuevo;
-            res.add(new Sugerencia(ids.get(e.getKey()), e.getKey(), r4(actual), nuevo, r4(cambio * 100), r4(valorNuevo),
+            double cambio = (nuevo - rend) / rend;
+            double valorNuevo = a / nuevo;
+            res.add(new Sugerencia(ids.get(e.getKey()), e.getKey(), r4(rend), nuevo, r4(cambio * 100), r4(valorNuevo),
                     r4(total - valor + valorNuevo), r4(residual), Math.abs(cambio) > CAMBIO_GRANDE));
         }
         res.sort(Comparator.comparingDouble(s -> Math.abs(s.cambioPorcentaje())));
@@ -170,8 +168,8 @@ public class LiquidacionService {
         Map<String, Integer> ids = new HashMap<>();
         for (Map.Entry<String, Acum> e : adj.entrySet()) {
             VehiculoEntity v = porPlaca.get(String.valueOf(e.getKey()).toUpperCase());
-            if (v == null) continue;
-            datos.put(e.getKey(), new double[]{e.getValue().valor, e.getValue().galones});
+            if (v == null || e.getValue().rendimiento == null) continue;
+            datos.put(e.getKey(), new double[]{e.getValue().valor, e.getValue().a, e.getValue().rendimiento});
             ids.put(e.getKey(), v.getIdVehiculo());
         }
         return sugerirPara(datos, diferencia, total, ids);
