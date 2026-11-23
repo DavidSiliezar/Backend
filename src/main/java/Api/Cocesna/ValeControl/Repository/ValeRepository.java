@@ -23,6 +23,14 @@ public interface ValeRepository extends JpaRepository<ValeEntity, Integer> {
 
     long countByCompra_IdCompra(Integer idCompra);
 
+    /** Vales usados ligados a facturas que se liquidan en el mes (yyyy-MM): {cantidad, suma de denominaciones}. */
+    @Query("SELECT COUNT(v), COALESCE(SUM(v.denominacion), 0) FROM ValeEntity v WHERE v.estado = 'USADO' "
+            + "AND v.factura IS NOT NULL AND (v.factura.mesLiquidacion = :mes "
+            + "OR (v.factura.mesLiquidacion IS NULL AND v.factura.fechaEmision >= :desde AND v.factura.fechaEmision < :hasta))")
+    List<Object[]> usadosDelMes(@org.springframework.data.repository.query.Param("mes") String mes,
+                                @org.springframework.data.repository.query.Param("desde") java.time.LocalDate desde,
+                                @org.springframework.data.repository.query.Param("hasta") java.time.LocalDate hasta);
+
     /** Conteo por denominacion y estado: {denominacion, estado, cantidad}. */
     @Query("SELECT v.denominacion, v.estado, COUNT(v) FROM ValeEntity v GROUP BY v.denominacion, v.estado")
     List<Object[]> conteoPorDenominacionYEstado();

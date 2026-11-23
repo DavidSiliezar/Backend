@@ -53,6 +53,11 @@ public final class ReporteCombustibleDTO {
     public record FilaCuadre(Integer idVehiculo, String placa, Double kmSalidas, Double kmCargas, Double diferenciaKm,
                              Double toleranciaKm, String estado, int cargas, int facturas) {}
 
+    /** Un viaje con sus niveles de combustible (texto tal como se guardo). Solo consulta: no se calculan galones con ellos. */
+    public record ViajeNivel(java.time.LocalDate fecha, Integer kmSalida, Integer kmLlegada, String nivelSalida, String nivelLlegada) {}
+
+    public record FilaNiveles(Integer idVehiculo, String placa, List<ViajeNivel> viajes) {}
+
     public record FilaRendimiento(Integer idVehiculo, String placa, Double km, Double galones, Double rendimiento,
                                   boolean manual) {}
 }

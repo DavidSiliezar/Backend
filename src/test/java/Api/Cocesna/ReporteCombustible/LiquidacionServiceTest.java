@@ -9,6 +9,8 @@ import Api.Cocesna.ReporteCombustible.Service.LiquidacionService;
 import Api.Cocesna.ReporteCombustible.Service.ReporteCombustibleService;
 import Api.Cocesna.Usuario.Repository.UsuarioRepository;
 import Api.Cocesna.Vale.Repository.SolicitudValeRepository;
+import Api.Cocesna.ValeControl.Repository.ValeRepository;
+import Api.Cocesna.ValeControl.Repository.ValeRepository;
 import Api.Cocesna.Vehiculo.Entity.VehiculoEntity;
 import Api.Cocesna.Vehiculo.Repository.VehiculoRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +33,7 @@ class LiquidacionServiceTest {
     private SolicitudValeRepository solicitudRepo;
     private VehiculoRepository vehiculoRepo;
     private UsuarioRepository usuarioRepo;
+    private ValeRepository valeRepo;
     private LiquidacionService service;
     private VehiculoEntity mi1510, mi2150;
     private final YearMonth mes = YearMonth.of(2026, 10);
@@ -53,7 +56,9 @@ class LiquidacionServiceTest {
         solicitudRepo = mock(SolicitudValeRepository.class);
         vehiculoRepo = mock(VehiculoRepository.class);
         usuarioRepo = mock(UsuarioRepository.class);
-        service = new LiquidacionService(reportes, ajusteRepo, solicitudRepo, vehiculoRepo, usuarioRepo);
+        valeRepo = mock(ValeRepository.class);
+        when(valeRepo.usadosDelMes(any(), any(), any())).thenReturn(List.<Object[]>of(new Object[]{0L, 0L}));
+        service = new LiquidacionService(reportes, ajusteRepo, solicitudRepo, vehiculoRepo, usuarioRepo, valeRepo);
 
         mi1510 = new VehiculoEntity();
         mi1510.setIdVehiculo(3);
@@ -113,26 +118,30 @@ class LiquidacionServiceTest {
     }
 
     @Test
-    @DisplayName("Si no cuadra, sugiere el rendimiento minimo que llega al objetivo, sin pasar de medio centavo")
-    void sugiereRendimiento() {
+    @DisplayName("Si no cuadra, sugiere el PRECIO minimo que llega al objetivo, sin pasar de medio centavo")
+    void sugierePrecio() {
         Cuadre c = service.cuadre(mes, 490.0);   // faltan $4.00
         assertFalse(c.sugerencias().isEmpty());
         assertTrue(c.sugerencias().size() <= 3);
         for (Sugerencia s : c.sugerencias()) {
             assertEquals(490.0, s.totalNuevo(), 0.006, s.placa());
             assertTrue(Math.abs(s.diferenciaResidual()) < 0.005, s.placa());
-            assertTrue(s.rendimientoSugerido() < s.rendimientoActual(), "falta dinero: baja el rendimiento");
+            assertTrue(s.precioSugerido() > s.precioActual(), "falta dinero: sube el precio");
         }
-        // la primera es la que menos mueve el rendimiento: MI-2150 (valor mas alto, el mismo $4 pesa menos)
-        assertEquals("MI-2150", c.sugerencias().get(0).placa());
-        assertFalse(c.sugerencias().get(0).cambioGrande());
+        // la primera es la que menos mueve el precio: MI-2150 (valor mas alto, el mismo $4 pesa menos) y cae justo en centavos
+        Sugerencia primera = c.sugerencias().get(0);
+        assertEquals("MI-2150", primera.placa());
+        assertEquals(4.40, primera.precioActual(), 0.0001);
+        assertEquals(4.56, primera.precioSugerido(), 0.00001);
+        assertEquals(114.0, primera.valorNuevo(), 0.001);
+        assertFalse(primera.cambioGrande());
     }
 
     @Test
-    @DisplayName("Si sobra dinero, sugiere subir el rendimiento")
-    void sugiereSubir() {
+    @DisplayName("Si sobra dinero, sugiere bajar el precio")
+    void sugiereBajar() {
         Cuadre c = service.cuadre(mes, 480.0);   // sobran $6.00
-        assertTrue(c.sugerencias().get(0).rendimientoSugerido() > c.sugerencias().get(0).rendimientoActual());
+        assertTrue(c.sugerencias().get(0).precioSugerido() < c.sugerencias().get(0).precioActual());
     }
 
     @Test
@@ -143,14 +152,82 @@ class LiquidacionServiceTest {
     }
 
     @Test
-    @DisplayName("El calculo de la sugerencia usa 4 decimales cuando 2 no alcanzan para el centavo")
+    @DisplayName("El precio sugerido usa 4 decimales cuando los centavos no alcanzan para cuadrar")
     void decimalesSegunNecesidad() {
-        // valor 5.00 con A = 100 (rend 20): falta 0.0123 -> r = 100 / 5.0123 = 19.9509...
+        // 15 galones por $66.00: para sumar $4 hace falta 4.6667 (4.67 se pasaria 5 centavos)
         Map<String, double[]> v = new LinkedHashMap<>();
-        v.put("X-1", new double[]{5.0, 100.0, 20.0});
-        List<Sugerencia> s = LiquidacionService.sugerirPara(v, 0.0123, 5.0, Map.of("X-1", 1));
+        v.put("X-1", new double[]{66.0, 15.0});
+        List<Sugerencia> s = LiquidacionService.sugerirPara(v, 4.0, 486.0, Map.of("X-1", 1));
         assertEquals(1, s.size());
+        assertEquals(4.6667, s.get(0).precioSugerido(), 0.00001);
         assertTrue(Math.abs(s.get(0).diferenciaResidual()) < 0.005);
+        // y se queda en centavos cuando con ellos ya cuadra
+        List<Sugerencia> exacto = LiquidacionService.sugerirPara(Map.of("X-1", new double[]{110.0, 25.0}), 4.0, 486.0, Map.of("X-1", 1));
+        assertEquals(4.56, exacto.get(0).precioSugerido(), 0.000001);
+    }
+
+    @Test
+    @DisplayName("Sin galones no se puede sugerir un precio")
+    void sinGalones() {
+        assertTrue(LiquidacionService.sugerirPara(Map.of("X-1", new double[]{0.0, 0.0}), 4.0, 100.0, Map.of("X-1", 1)).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Los vales usados del mes (cupones ligados a facturas) se comparan con el total liquidado")
+    void valesUsados() {
+        when(valeRepo.usadosDelMes(eq("2026-10"), any(), any())).thenReturn(List.<Object[]>of(new Object[]{3L, 490L}));
+        Cuadre c = service.cuadre(mes, null);
+        assertEquals(490.0, c.valesUsados(), 0.001);
+        assertEquals(3, c.cantidadValesUsados());
+        assertEquals(4.0, c.diferenciaVales(), 0.001);   // 490 - 486
+    }
+
+    @Test
+    @DisplayName("Sin vales usados el valor es 0.00")
+    void sinValesUsados() {
+        when(valeRepo.usadosDelMes(any(), any(), any())).thenReturn(List.of());
+        Cuadre c = service.cuadre(mes, null);
+        assertEquals(0.0, c.valesUsados(), 0.0);
+        assertEquals(0, c.cantidadValesUsados());
+    }
+
+    @Test
+    @DisplayName("Un ajuste de precio deja el rendimiento igual y muestra el precio real y el ajustado")
+    void precioAjustado() {
+        AjusteLiquidacionEntity a = new AjusteLiquidacionEntity();
+        a.setIdAjuste(11);
+        a.setMes("2026-10");
+        a.setVehiculo(mi1510);
+        a.setPrecio(new BigDecimal("4.5000"));
+        a.setMotivo("Cuadrar con los vales del mes");
+        when(ajusteRepo.findByMesOrderByIdAjusteAsc("2026-10")).thenReturn(List.of(a));
+        // con el precio ajustado MI-1510: 300/20 x 4.50 = 67.50
+        List<FilaSitio> ajustadas = List.of(viaje("MI-1510", 300, 20, 4.50), viaje("MI-2150", 400, 16, 4.40));
+        when(reportes.sitios(mes, true)).thenReturn(sitios(ajustadas));
+        Cuadre c = service.cuadre(mes, 487.5);
+        FilaVehiculo f = c.vehiculos().stream().filter(x -> x.placa().equals("MI-1510")).findFirst().orElseThrow();
+        assertTrue(f.ajustado());
+        assertEquals(20.0, f.rendimientoBase(), 0.0001);
+        assertEquals(20.0, f.rendimiento(), 0.0001);
+        assertEquals(4.40, f.precioBase(), 0.0001);
+        assertEquals(4.50, f.precio(), 0.0001);
+        assertEquals(66.0, f.valorBase(), 0.01);
+        assertEquals(67.5, f.valor(), 0.01);
+        assertEquals(487.5, c.total(), 0.001);
+        assertTrue(c.cuadra());
+    }
+
+    @Test
+    @DisplayName("Un ajuste solo de precio se guarda sin rendimiento")
+    void guardaSoloPrecio() {
+        AjusteDTO d = new AjusteDTO();
+        d.setMes("2026-10");
+        d.setIdVehiculo(3);
+        d.setPrecio(new BigDecimal("4.5"));
+        d.setMotivo("Cuadrar con los vales del mes");
+        AjusteVista v = service.guardarAjuste(d, "x@x.com");
+        assertNull(v.rendimiento());
+        assertEquals(4.5, v.precio(), 0.00001);
     }
 
     // ------------------------------------------------------------------ ajustes

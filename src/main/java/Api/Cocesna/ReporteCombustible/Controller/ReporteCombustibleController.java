@@ -53,6 +53,12 @@ public class ReporteCombustibleController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.cuadre(mes(mes))));
     }
 
+    /** Niveles de combustible de salida y llegada de los viajes del mes, por placa (solo consulta). */
+    @GetMapping("/niveles")
+    public ResponseEntity<ApiResponse<List<FilaNiveles>>> niveles(@RequestParam String mes) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.niveles(mes(mes))));
+    }
+
     @GetMapping("/rendimiento")
     public ResponseEntity<ApiResponse<List<FilaRendimiento>>> rendimiento(
             @RequestParam(defaultValue = "mes") String periodo,

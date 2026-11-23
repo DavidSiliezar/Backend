@@ -20,8 +20,8 @@ public final class LiquidacionDTO {
     public record FilaVehiculo(Integer idVehiculo, String placa, Double km, Double rendimientoBase, Double rendimiento,
                                Double precioBase, Double precio, Double valorBase, Double valor, boolean ajustado, Integer idAjuste) {}
 
-    /** Cambio minimo de rendimiento de un vehiculo con el que el total llega al objetivo. */
-    public record Sugerencia(Integer idVehiculo, String placa, Double rendimientoActual, Double rendimientoSugerido,
+    /** Cambio minimo de PRECIO por galon de un vehiculo con el que el total llega al objetivo (el rendimiento no se toca). */
+    public record Sugerencia(Integer idVehiculo, String placa, Double precioActual, Double precioSugerido,
                              Double cambioPorcentaje, Double valorNuevo, Double totalNuevo, Double diferenciaResidual,
                              boolean cambioGrande) {}
 
@@ -35,10 +35,14 @@ public final class LiquidacionDTO {
      * @param totalPlantas    facturas de plantas que se liquidan en el mes
      * @param diferencia      objetivo - total (null si no hay objetivo)
      * @param cuadra          true si la diferencia es menor a medio centavo
+     * @param valesUsados     valor de los vales (cupones) ligados a facturas que se liquidan en el mes
+     * @param cantidadValesUsados cuantos vales son
+     * @param diferenciaVales valesUsados - total liquidado (informativo; el objetivo del cuadre no cambia)
      */
     public record Cuadre(String mes, Double objetivo, String objetivoOrigen, Double totalVehiculos, Double totalPlantas,
                          Double total, Double diferencia, boolean cuadra, List<FilaVehiculo> vehiculos,
-                         List<Sugerencia> sugerencias, List<AjusteVista> ajustes) {}
+                         List<Sugerencia> sugerencias, List<AjusteVista> ajustes,
+                         Double valesUsados, long cantidadValesUsados, Double diferenciaVales) {}
 
     /** Peticion para guardar un ajuste (uno por vehiculo y mes; si ya existe se reemplaza). */
     @Data

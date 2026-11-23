@@ -160,6 +160,39 @@ class ReporteCombustibleServiceTest {
     }
 
     @Test
+    @DisplayName("La Medicion no usa los ajustes de liquidacion; las hojas de sitio si usan el precio ajustado")
+    void medicionIgnoraAjustes() {
+        double valorReal = service.sitios(YearMonth.of(2026, 10), true).totalHaber();
+        double precioMedicion = service.medicion(YearMonth.of(2026, 10)).vehiculos().get(0).precioPorGalon();
+        AjusteLiquidacionEntity a = new AjusteLiquidacionEntity();
+        a.setVehiculo(mi1510);
+        a.setMes("2026-10");
+        a.setPrecio(new java.math.BigDecimal("9.0000"));
+        a.setMotivo("Cuadre del mes");
+        ajustes.add(a);
+        assertEquals(precioMedicion, service.medicion(YearMonth.of(2026, 10)).vehiculos().get(0).precioPorGalon(), 0.000001);
+        assertTrue(service.sitios(YearMonth.of(2026, 10), true).totalHaber() > valorReal);
+        assertEquals(valorReal, service.sitios(YearMonth.of(2026, 10), false).totalHaber(), 0.001);
+    }
+
+    @Test
+    @DisplayName("Niveles: por placa, los viajes del mes con el nivel de salida y de llegada tal como se guardaron")
+    void nivelesDelMes() {
+        usos.get(0).setNivelCombustibleSalida("1/2");
+        usos.get(0).setNivelCombustibleLlegada("1/4");
+        List<FilaNiveles> n = service.niveles(YearMonth.of(2026, 10));
+        assertEquals(1, n.size());
+        assertEquals("MI-1510", n.get(0).placa());
+        assertEquals(3, n.get(0).viajes().size());
+        ViajeNivel primero = n.get(0).viajes().get(0);
+        assertEquals(java.time.LocalDate.of(2026, 10, 1), primero.fecha());
+        assertEquals("1/2", primero.nivelSalida());
+        assertEquals("1/4", primero.nivelLlegada());
+        assertNull(n.get(0).viajes().get(1).nivelSalida());
+        assertTrue(service.niveles(YearMonth.of(2026, 12)).isEmpty());
+    }
+
+    @Test
     @DisplayName("Cuadre dentro de la tolerancia (10 km) queda OK")
     void cuadreOk() {
         viaje("2026-10-21", 75400, 75406, aies);   // +6 km => diferencia de 9

@@ -358,6 +358,25 @@ public class ReporteCombustibleService {
         return res;
     }
 
+    /** Niveles de combustible de salida y llegada de los viajes del mes, por placa (solo lectura). */
+    public List<FilaNiveles> niveles(YearMonth mes) {
+        Map<Integer, List<UsoVehiculoEntity>> porVehiculo = new TreeMap<>();
+        for (UsoVehiculoEntity u : usoRepo.findAllByOrderByFechaSalidaDesc()) {
+            LocalDate ds = dia(u.getFechaSalida());
+            if (ds == null || !YearMonth.from(ds).equals(mes) || u.getVehiculo() == null) continue;
+            porVehiculo.computeIfAbsent(u.getVehiculo().getIdVehiculo(), k -> new ArrayList<>()).add(u);
+        }
+        List<FilaNiveles> res = new ArrayList<>();
+        for (List<UsoVehiculoEntity> usos : porVehiculo.values()) {
+            usos.sort(Comparator.comparing(UsoVehiculoEntity::getFechaSalida));
+            List<ViajeNivel> viajes = usos.stream().map(u -> new ViajeNivel(dia(u.getFechaSalida()), u.getKmSalida(), u.getKmLlegada(),
+                    u.getNivelCombustibleSalida(), u.getNivelCombustibleLlegada())).collect(Collectors.toList());
+            res.add(new FilaNiveles(usos.get(0).getVehiculo().getIdVehiculo(), usos.get(0).getVehiculo().getPlaca(), viajes));
+        }
+        res.sort(Comparator.comparing(FilaNiveles::placa, Comparator.nullsLast(String::compareToIgnoreCase)));
+        return res;
+    }
+
     // ------------------------------------------------------------------ hojas por sitio, liquidacion y SAP
 
     /** Precio por galon con impuestos de la ultima factura de la placa hasta esa fecha (o la primera posterior). */
