@@ -291,15 +291,27 @@ public class ValeControlService {
 
     @Transactional
     public CompraValesDTO crearCompra(CompraValesDTO dto, String correo) {
-        if (dto.getFechaCompra().isAfter(LocalDate.now())) throw new IllegalArgumentException("La fecha de la compra no puede ser futura");
         CompraValesEntity c = new CompraValesEntity();
+        aplicarCompra(c, dto);
+        c.setRegistradaPor(usuarioRepo.findByCorreoIgnoreCase(correo).orElse(null));
+        return aDTO(compraRepo.save(c));
+    }
+
+    /** Corrige una compra (fecha, trimestre, monto, referencia u observaciones). Quien la registro y cuando no cambian. */
+    @Transactional
+    public CompraValesDTO editarCompra(Integer id, CompraValesDTO dto) {
+        CompraValesEntity c = compraRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Compra no encontrada con ID: " + id));
+        aplicarCompra(c, dto);
+        return aDTO(compraRepo.save(c));
+    }
+
+    private void aplicarCompra(CompraValesEntity c, CompraValesDTO dto) {
+        if (dto.getFechaCompra().isAfter(LocalDate.now())) throw new IllegalArgumentException("La fecha de la compra no puede ser futura");
         c.setFechaCompra(dto.getFechaCompra());
         c.setTrimestre(dto.getTrimestre() != null ? dto.getTrimestre() : trimestreDe(dto.getFechaCompra()));
         c.setMonto(dto.getMonto().setScale(2, java.math.RoundingMode.HALF_UP));
         c.setReferencia(vacioANulo(dto.getReferencia()));
         c.setObservaciones(vacioANulo(dto.getObservaciones()));
-        c.setRegistradaPor(usuarioRepo.findByCorreoIgnoreCase(correo).orElse(null));
-        return aDTO(compraRepo.save(c));
     }
 
     @Transactional

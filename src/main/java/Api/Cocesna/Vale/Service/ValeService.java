@@ -4,6 +4,7 @@ import Api.Cocesna.Config.CloudinaryService;
 import Api.Cocesna.Exception.ResourceNotFoundException;
 import Api.Cocesna.Notificacion.Service.NotificacionService;
 import Api.Cocesna.Usuario.Entity.UsuarioEntity;
+import Api.Cocesna.Usuario.InterfacesWeb;
 import Api.Cocesna.Usuario.Repository.UsuarioRepository;
 import Api.Cocesna.Vale.DTO.ResolverValeDTO;
 import Api.Cocesna.Vale.DTO.SolicitudValeDTO;
@@ -70,6 +71,18 @@ public class ValeService {
             throw new IllegalArgumentException("Agrega al menos una placa con sus vales");
         }
         UsuarioEntity solicitante = usuario(correo);
+        if (dto.getIdSolicitante() != null && !dto.getIdSolicitante().equals(solicitante.getIdUsuario())) {
+            // la gestion registra la solicitud a nombre de quien realmente pidio los vales
+            if (!InterfacesWeb.puedeEditarSolicitudes(solicitante.getRol() != null ? solicitante.getRol().getNombrerol() : null,
+                    solicitante.getInterfaces())) {
+                throw new IllegalArgumentException("Solo la gestión puede registrar la solicitud a nombre de otra persona");
+            }
+            solicitante = usuarioRepo.findById(dto.getIdSolicitante())
+                    .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado con ID: " + dto.getIdSolicitante()));
+            if (solicitante.getActivo() != null && solicitante.getActivo() == 0) {
+                throw new IllegalArgumentException("Ese usuario está inactivo; elige a otra persona");
+            }
+        }
 
         SolicitudValeEntity s = new SolicitudValeEntity();
         s.setSolicitante(solicitante);

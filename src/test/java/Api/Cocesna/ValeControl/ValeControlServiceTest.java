@@ -279,6 +279,57 @@ class ValeControlServiceTest {
         assertEquals(new BigDecimal("3000.00"), r.getMonto());
     }
 
+    private static CompraValesDTO dtoCompra(LocalDate fecha, String trimestre, String monto) {
+        CompraValesDTO d = new CompraValesDTO();
+        d.setFechaCompra(fecha);
+        d.setTrimestre(trimestre);
+        d.setMonto(new BigDecimal(monto));
+        return d;
+    }
+
+    @Test
+    @DisplayName("Se registran compras de cualquier trimestre (1.o al 4.o), a mano")
+    void compraDeCualquierTrimestre() {
+        when(compraRepo.save(any(CompraValesEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        for (String t : List.of("2026-T1", "2026-T2", "2026-T3", "2026-T4", "2025-T4")) {
+            assertEquals(t, service.crearCompra(dtoCompra(LocalDate.of(2026, 1, 10), t, "1500"), "x@x.com").getTrimestre());
+        }
+    }
+
+    @Test
+    @DisplayName("Editar una compra cambia sus datos y conserva quien la registro")
+    void editarCompra() {
+        CompraValesEntity c = new CompraValesEntity();
+        c.setIdCompra(4);
+        c.setFechaCompra(LocalDate.of(2026, 7, 1));
+        c.setTrimestre("2026-T3");
+        c.setMonto(new BigDecimal("3000.00"));
+        Api.Cocesna.Usuario.Entity.UsuarioEntity quien = new Api.Cocesna.Usuario.Entity.UsuarioEntity();
+        c.setRegistradaPor(quien);
+        when(compraRepo.findById(4)).thenReturn(Optional.of(c));
+        when(compraRepo.save(any(CompraValesEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        CompraValesDTO d = dtoCompra(LocalDate.of(2026, 10, 2), "2026-T4", "2950");
+        d.setReferencia("  Transf. 123  ");
+        CompraValesDTO r = service.editarCompra(4, d);
+        assertEquals(4, r.getIdCompra());
+        assertEquals("2026-T4", r.getTrimestre());
+        assertEquals(new BigDecimal("2950.00"), r.getMonto());
+        assertEquals("Transf. 123", c.getReferencia().trim());
+        assertSame(quien, c.getRegistradaPor());
+        verify(compraRepo, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("Editar una compra que no existe, o con fecha futura, da error")
+    void editarCompraInvalida() {
+        when(compraRepo.findById(99)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> service.editarCompra(99, dtoCompra(LocalDate.of(2026, 7, 1), "2026-T3", "10")));
+        CompraValesEntity c = new CompraValesEntity();
+        c.setIdCompra(5);
+        when(compraRepo.findById(5)).thenReturn(Optional.of(c));
+        assertThrows(IllegalArgumentException.class, () -> service.editarCompra(5, dtoCompra(LocalDate.now().plusDays(3), "2026-T4", "10")));
+    }
+
     @Test
     @DisplayName("No se elimina una compra que ya tiene vales")
     void compraConValesNoSeElimina() {

@@ -70,6 +70,11 @@ public class ValeControlController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Compra registrada exitosamente", service.crearCompra(dto, authentication.getName())));
     }
 
+    @PutMapping("/compras/{id}")
+    public ResponseEntity<ApiResponse<CompraValesDTO>> editarCompra(@PathVariable Integer id, @Valid @RequestBody CompraValesDTO dto) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Compra actualizada exitosamente", service.editarCompra(id, dto)));
+    }
+
     @DeleteMapping("/compras/{id}")
     public ResponseEntity<ApiResponse<Void>> eliminarCompra(@PathVariable Integer id) {
         service.eliminarCompra(id);

@@ -20,29 +20,37 @@ public final class LiquidacionDTO {
     public record FilaVehiculo(Integer idVehiculo, String placa, Double km, Double rendimientoBase, Double rendimiento,
                                Double precioBase, Double precio, Double valorBase, Double valor, boolean ajustado, Integer idAjuste) {}
 
-    /** Cambio minimo de rendimiento de un vehiculo con el que el total llega al objetivo. */
-    public record Sugerencia(Integer idVehiculo, String placa, Double rendimientoActual, Double rendimientoSugerido,
-                             Double cambioPorcentaje, Double valorNuevo, Double totalNuevo, Double diferenciaResidual,
-                             boolean cambioGrande) {}
+    /**
+     * Un cambio sugerido a un vehiculo: su rendimiento (km por galon) o su precio por galon (en pasos de centavo).
+     * @param tipo "RENDIMIENTO" o "PRECIO"
+     */
+    public record CambioSugerido(Integer idVehiculo, String placa, String tipo, Double actual, Double sugerido,
+                                 Double cambioPorcentaje, Double valorActual, Double valorNuevo) {}
+
+    /** Una opcion para cuadrar: el cambio minimo de uno o dos vehiculos con el que el cuadre llega a 0.00. */
+    public record Sugerencia(List<CambioSugerido> cambios, Double totalNuevo, Double diferenciaResidual, boolean cambioGrande) {}
 
     public record AjusteVista(Integer idAjuste, String mes, Integer idVehiculo, String placa, Double rendimiento, Double precio,
                               String motivo, String registradoPor, Date fecha) {}
 
     /**
      * @param objetivo        total que debe cuadrar (vales pedidos del mes, o el valor escrito a mano); null si no hay
-     * @param objetivoOrigen  "vales" (solicitudes de vales aprobadas en el mes), "manual" o null
+     * @param objetivoOrigen  "vales" (solicitudes aprobadas), "valesUsados" (cupones ligados a facturas), "manual" o null
      * @param totalVehiculos  suma de las hojas de sitio, ya con los ajustes
      * @param totalPlantas    facturas de plantas que se liquidan en el mes
-     * @param diferencia      objetivo - total (null si no hay objetivo)
-     * @param cuadra          true si la diferencia es menor a medio centavo
+     * @param diferencia      diferencia contra los vales: objetivo - total (null si no hay objetivo)
+     * @param cuadra          true si las diferencias que se pueden calcular (vales y facturas) son menores a medio centavo
      * @param valesUsados     valor de los vales (cupones) ligados a facturas que se liquidan en el mes
      * @param cantidadValesUsados cuantos vales son
-     * @param diferenciaVales valesUsados - total liquidado (informativo; el objetivo del cuadre no cambia)
+     * @param diferenciaVales valesUsados - total liquidado (informativo)
+     * @param totalFacturas   suma del total de las facturas que se liquidan en el mes (null si no hay facturas)
+     * @param diferenciaFacturas totalFacturas - total liquidado (null si no hay facturas)
      */
     public record Cuadre(String mes, Double objetivo, String objetivoOrigen, Double totalVehiculos, Double totalPlantas,
                          Double total, Double diferencia, boolean cuadra, List<FilaVehiculo> vehiculos,
                          List<Sugerencia> sugerencias, List<AjusteVista> ajustes,
-                         Double valesUsados, long cantidadValesUsados, Double diferenciaVales) {}
+                         Double valesUsados, long cantidadValesUsados, Double diferenciaVales,
+                         Double totalFacturas, Double diferenciaFacturas) {}
 
     /** Peticion para guardar un ajuste (uno por vehiculo y mes; si ya existe se reemplaza). */
     @Data

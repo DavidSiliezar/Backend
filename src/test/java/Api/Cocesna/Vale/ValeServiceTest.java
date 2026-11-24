@@ -81,6 +81,33 @@ class ValeServiceTest {
     }
 
     @Test
+    void laGestionRegistraLaSolicitudANombreDeQuienPidioLosVales() {
+        clarita.setInterfaces("solicitudes,solicitudes_editar");
+        SolicitudValeDTO dto = solicitud(linea(10, 1, 0, 0));
+        dto.setIdSolicitante(3);   // "Otro" (por ejemplo Edwin) fue quien los pidio
+        SolicitudValeVistaDTO r = service.crear(dto, "clarita@x.com");
+        assertEquals(3, r.getIdSolicitante());
+        assertTrue(r.getSolicitante().contains("Otro"));
+    }
+
+    @Test
+    void sinPermisoDeGestionNoSeRegistraANombreDeOtro() {
+        SolicitudValeDTO dto = solicitud(linea(10, 1, 0, 0));
+        dto.setIdSolicitante(3);
+        assertThrows(IllegalArgumentException.class, () -> service.crear(dto, "tec@x.com"));
+        verify(repo, never()).save(any());
+    }
+
+    @Test
+    void sinIndicarSolicitanteQuedaQuienRegistra() {
+        SolicitudValeVistaDTO r = service.crear(solicitud(linea(10, 1, 0, 0)), "tec@x.com");
+        assertEquals(1, r.getIdSolicitante());
+        SolicitudValeDTO conMismo = solicitud(linea(10, 1, 0, 0));
+        conMismo.setIdSolicitante(1);
+        assertEquals(1, service.crear(conMismo, "tec@x.com").getIdSolicitante());
+    }
+
+    @Test
     void rechazaUnaPlacaSinVales() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> service.crear(solicitud(linea(10, 0, 0, 0)), "tec@x.com"));

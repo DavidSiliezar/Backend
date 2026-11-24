@@ -9,7 +9,8 @@ import Api.Cocesna.ReporteCombustible.Service.LiquidacionService;
 import Api.Cocesna.ReporteCombustible.Service.ReporteCombustibleService;
 import Api.Cocesna.Usuario.Repository.UsuarioRepository;
 import Api.Cocesna.Vale.Repository.SolicitudValeRepository;
-import Api.Cocesna.ValeControl.Repository.ValeRepository;
+import Api.Cocesna.Factura.Entity.FacturaCombustibleEntity;
+import Api.Cocesna.Factura.Repository.FacturaCombustibleRepository;
 import Api.Cocesna.ValeControl.Repository.ValeRepository;
 import Api.Cocesna.Vehiculo.Entity.VehiculoEntity;
 import Api.Cocesna.Vehiculo.Repository.VehiculoRepository;
@@ -34,6 +35,7 @@ class LiquidacionServiceTest {
     private VehiculoRepository vehiculoRepo;
     private UsuarioRepository usuarioRepo;
     private ValeRepository valeRepo;
+    private FacturaCombustibleRepository facturaRepo;
     private LiquidacionService service;
     private VehiculoEntity mi1510, mi2150;
     private final YearMonth mes = YearMonth.of(2026, 10);
@@ -57,8 +59,10 @@ class LiquidacionServiceTest {
         vehiculoRepo = mock(VehiculoRepository.class);
         usuarioRepo = mock(UsuarioRepository.class);
         valeRepo = mock(ValeRepository.class);
+        facturaRepo = mock(FacturaCombustibleRepository.class);
+        when(facturaRepo.filtrar(any(), any(), any())).thenReturn(List.of());
         when(valeRepo.usadosDelMes(any(), any(), any())).thenReturn(List.<Object[]>of(new Object[]{0L, 0L}));
-        service = new LiquidacionService(reportes, ajusteRepo, solicitudRepo, vehiculoRepo, usuarioRepo, valeRepo);
+        service = new LiquidacionService(reportes, ajusteRepo, solicitudRepo, vehiculoRepo, usuarioRepo, valeRepo, facturaRepo);
 
         mi1510 = new VehiculoEntity();
         mi1510.setIdVehiculo(3);
@@ -117,27 +121,103 @@ class LiquidacionServiceTest {
         assertTrue(c.sugerencias().isEmpty());
     }
 
+    private static FacturaCombustibleEntity factura(String mesLiq, String total) {
+        FacturaCombustibleEntity f = new FacturaCombustibleEntity();
+        f.setMesLiquidacion(mesLiq);
+        f.setFechaEmision(LocalDate.of(2026, 10, 10));
+        f.setTotal(new BigDecimal(total));
+        return f;
+    }
+
     @Test
-    @DisplayName("Si no cuadra, sugiere el rendimiento minimo que llega al objetivo, sin pasar de medio centavo")
-    void sugiereRendimiento() {
-        Cuadre c = service.cuadre(mes, 490.0);   // faltan $4.00
+    @DisplayName("Si el mes ya cuadra no se sugiere nada")
+    void cuadraNoSugiere() {
+        Cuadre c = service.cuadre(mes, 486.0);
+        assertTrue(c.cuadra());
+        assertTrue(c.sugerencias().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Muestra dos diferencias: contra los vales y contra el total de las facturas del mes")
+    void dosDiferencias() {
+        when(facturaRepo.filtrar(any(), any(), any())).thenReturn(List.of(
+                factura("2026-10", "300.00"), factura("2026-10", "190.50"), factura("2026-09", "999.00")));
+        Cuadre c = service.cuadre(mes, 490.0);
+        assertEquals(4.0, c.diferencia(), 0.0001);               // vales 490 - liquidado 486
+        assertEquals(490.5, c.totalFacturas(), 0.0001);          // la de septiembre no cuenta
+        assertEquals(4.5, c.diferenciaFacturas(), 0.0001);       // facturas 490.50 - liquidado 486
+        assertFalse(c.cuadra());
+    }
+
+    @Test
+    @DisplayName("Solo cuadra cuando las dos diferencias llegan a 0.00")
+    void cuadraSoloConAmbas() {
+        when(facturaRepo.filtrar(any(), any(), any())).thenReturn(List.of(factura("2026-10", "486.00")));
+        assertTrue(service.cuadre(mes, 486.0).cuadra());
+        when(facturaRepo.filtrar(any(), any(), any())).thenReturn(List.of(factura("2026-10", "487.00")));
+        Cuadre c = service.cuadre(mes, 486.0);
+        assertFalse(c.cuadra());
+        assertEquals(1.0, c.diferenciaFacturas(), 0.0001);
+        // los vales ya cuadran: lo que falta mover es lo de las facturas
+        assertFalse(c.sugerencias().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Sin vales aprobados ni valor escrito, el objetivo son los vales usados en las facturas")
+    void objetivoDeValesUsados() {
+        when(solicitudRepo.aprobadoEntre(any(), any())).thenReturn(BigDecimal.ZERO);
+        when(valeRepo.usadosDelMes(eq("2026-10"), any(), any())).thenReturn(List.<Object[]>of(new Object[]{3L, 490L}));
+        Cuadre c = service.cuadre(mes, null);
+        assertEquals("valesUsados", c.objetivoOrigen());
+        assertEquals(490.0, c.objetivo(), 0.001);
+        assertEquals(4.0, c.diferencia(), 0.001);
+    }
+
+    @Test
+    @DisplayName("Si no cuadra, propone el cambio minimo de un solo vehiculo (el precio en centavos si es lo que cuadra)")
+    void sugierePrecioEnCentavos() {
+        Cuadre c = service.cuadre(mes, 490.0);   // faltan $4.00: solo MI-2150 a $4.56 cuadra al centavo
+        assertEquals(1, c.sugerencias().size());
+        Sugerencia s = c.sugerencias().get(0);
+        assertEquals(1, s.cambios().size(), "un solo vehiculo");
+        CambioSugerido x = s.cambios().get(0);
+        assertEquals("MI-2150", x.placa());
+        assertEquals("PRECIO", x.tipo());
+        assertEquals(4.56, x.sugerido(), 0.00001);
+        assertEquals(490.0, s.totalNuevo(), 0.006);
+        assertTrue(Math.abs(s.diferenciaResidual()) < 0.005);
+    }
+
+    @Test
+    @DisplayName("Propone rendimientos con 2 decimales y deja primero el cambio relativo mas pequeno")
+    void sugiereRendimientoEnDosDecimales() {
+        Cuadre c = service.cuadre(mes, 489.47);
         assertFalse(c.sugerencias().isEmpty());
         assertTrue(c.sugerencias().size() <= 3);
+        Sugerencia primera = c.sugerencias().get(0);
+        assertEquals("MI-1510", primera.cambios().get(0).placa());
+        assertEquals("RENDIMIENTO", primera.cambios().get(0).tipo());
+        assertEquals(19.00, primera.cambios().get(0).sugerido(), 0.00001);
         for (Sugerencia s : c.sugerencias()) {
-            assertEquals(490.0, s.totalNuevo(), 0.006, s.placa());
-            assertTrue(Math.abs(s.diferenciaResidual()) < 0.005, s.placa());
-            assertTrue(s.rendimientoSugerido() < s.rendimientoActual(), "falta dinero: baja el rendimiento");
+            assertEquals(1, s.cambios().size());
+            assertTrue(Math.abs(s.diferenciaResidual()) < 0.005);
+            assertEquals(489.47, s.totalNuevo(), 0.006);
         }
-        // la primera es la que menos mueve el rendimiento: MI-2150 (valor mas alto, el mismo $4 pesa menos)
-        assertEquals("MI-2150", c.sugerencias().get(0).placa());
-        assertFalse(c.sugerencias().get(0).cambioGrande());
+        double anterior = 0;
+        for (Sugerencia s : c.sugerencias()) {
+            double m = Math.abs(s.cambios().get(0).cambioPorcentaje());
+            assertTrue(m >= anterior);
+            anterior = m;
+        }
     }
 
     @Test
     @DisplayName("Si sobra dinero, sugiere subir el rendimiento")
     void sugiereSubir() {
-        Cuadre c = service.cuadre(mes, 480.0);   // sobran $6.00
-        assertTrue(c.sugerencias().get(0).rendimientoSugerido() > c.sugerencias().get(0).rendimientoActual());
+        Cuadre c = service.cuadre(mes, 483.0);   // sobran $3.00
+        CambioSugerido x = c.sugerencias().get(0).cambios().get(0);
+        if ("RENDIMIENTO".equals(x.tipo())) assertTrue(x.sugerido() > x.actual());
+        assertTrue(x.valorNuevo() < x.valorActual());
     }
 
     @Test
@@ -148,13 +228,42 @@ class LiquidacionServiceTest {
     }
 
     @Test
-    @DisplayName("El calculo de la sugerencia usa 4 decimales cuando 2 no alcanzan para el centavo")
+    @DisplayName("Un solo vehiculo en el mes: la sugerencia lo mueve solo a el")
+    void unSoloVehiculo() {
+        when(reportes.sitios(eq(mes), anyBoolean())).thenReturn(sitios(List.of(viaje("MI-1510", 300, 20, 4.40))));
+        when(reportes.plantas(mes)).thenReturn(new Plantas("2026-10", List.of(), 0.0));
+        Cuadre c = service.cuadre(mes, 68.1);   // vale $66.00: faltan $2.10
+        assertFalse(c.sugerencias().isEmpty());
+        for (Sugerencia s : c.sugerencias()) {
+            assertEquals(1, s.cambios().size());
+            assertEquals("MI-1510", s.cambios().get(0).placa());
+            assertTrue(Math.abs(s.diferenciaResidual()) < 0.005);
+        }
+    }
+
+    @Test
+    @DisplayName("Si ningun vehiculo solo llega al centavo, propone mover dos (y nunca mas)")
+    void dosVehiculos() {
+        // Dos vehiculos "gruesos": con 2 decimales de rendimiento y centavos de precio ninguno llega solo
+        LiquidacionService.Veh a = new LiquidacionService.Veh(1, "A-1", 66.0, 528.0, 120, 8);
+        LiquidacionService.Veh b = new LiquidacionService.Veh(2, "B-2", 60.0, 660.0, 150, 11);
+        List<Sugerencia> r = LiquidacionService.sugerirPara(List.of(a, b), 0.03, 126.0);
+        assertFalse(r.isEmpty());
+        for (Sugerencia s : r) {
+            assertTrue(s.cambios().size() <= 2);
+            assertTrue(Math.abs(s.diferenciaResidual()) < 0.005);
+            assertEquals(126.03, s.totalNuevo(), 0.006);
+        }
+        assertEquals(2, r.get(0).cambios().size());
+    }
+
+    @Test
+    @DisplayName("Una diferencia de fracciones de centavo tambien se cierra con un solo vehiculo")
     void decimalesSegunNecesidad() {
-        // valor 5.00 con A = 100 (rend 20): falta 0.0123 -> r = 100 / 5.0123 = 19.9509...
-        Map<String, double[]> v = new LinkedHashMap<>();
-        v.put("X-1", new double[]{5.0, 100.0, 20.0});
-        List<Sugerencia> s = LiquidacionService.sugerirPara(v, 0.0123, 5.0, Map.of("X-1", 1));
-        assertEquals(1, s.size());
+        LiquidacionService.Veh x = new LiquidacionService.Veh(1, "X-1", 5.0, 100.0, 22.0, 20.0);
+        List<Sugerencia> s = LiquidacionService.sugerirPara(List.of(x), 0.0123, 5.0);
+        assertFalse(s.isEmpty());
+        assertTrue(s.size() <= 3);
         assertTrue(Math.abs(s.get(0).diferenciaResidual()) < 0.005);
     }
 
