@@ -364,4 +364,20 @@ class ReporteCombustibleServiceTest {
         assertEquals(25.688, service.rendimiento("anio", LocalDate.of(2026, 10, 20)).get(0).rendimiento(), 0.01);
         assertThrows(IllegalArgumentException.class, () -> service.rendimiento("siglo", LocalDate.of(2026, 10, 20)));
     }
+
+    @Test
+    @DisplayName("Viajes de fines de septiembre de una factura que se liquida en octubre cuentan en octubre")
+    void viajeDeSeptiembreCuentaEnElMesDeLiquidacion() {
+        var oct = YearMonth.of(2026, 10);
+        var ventanas = List.of(
+                new ReporteCombustibleService.Ventana(LocalDate.of(2026, 9, 28), LocalDate.of(2026, 9, 28), oct),   // primer llenado
+                new ReporteCombustibleService.Ventana(LocalDate.of(2026, 9, 28), LocalDate.of(2026, 10, 9), oct));
+        assertEquals(oct, ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 9, 28), ventanas));   // el mismo dia de la factura
+        assertEquals(oct, ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 9, 30), ventanas));
+        assertEquals(oct, ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 10, 9), ventanas));
+        // antes de la primera factura y despues de la ultima: mes calendario
+        assertEquals(YearMonth.of(2026, 9), ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 9, 27), ventanas));
+        assertEquals(oct, ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 10, 25), ventanas));
+        assertEquals(YearMonth.of(2026, 9), ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 9, 30), null));
+    }
 }

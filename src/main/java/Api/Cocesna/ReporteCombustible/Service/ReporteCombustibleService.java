@@ -171,6 +171,25 @@ public class ReporteCombustibleService {
         return r;
     }
 
+    /** Periodo de un llenado con km de factura y el mes en que se liquida. */
+    public record Ventana(LocalDate desde, LocalDate fin, YearMonth mes) {}
+
+    /**
+     * Mes en que se liquida un viaje. Si el viaje cae dentro del periodo de un llenado con km de factura (entre la factura
+     * anterior y esta), cuenta en el mes de liquidacion de ese llenado: asi los viajes de fines de septiembre de una factura
+     * que se liquida en octubre salen en octubre, como en los libros de Ivette. Fuera de todo periodo cuenta el mes calendario.
+     */
+    public static YearMonth mesDelViaje(LocalDate dia, List<Ventana> ventanas) {
+        if (ventanas != null) {
+            for (Ventana v : ventanas) {
+                boolean primera = v.desde().equals(v.fin());   // primer llenado: su propio dia tambien cuenta
+                boolean dentro = !dia.isAfter(v.fin()) && (dia.isAfter(v.desde()) || (primera && dia.equals(v.desde())));
+                if (dentro) return v.mes();
+            }
+        }
+        return YearMonth.from(dia);
+    }
+
     private static Double r4(Double v) {
         return v == null ? null : Math.round(v * 10000.0) / 10000.0;
     }
@@ -418,9 +437,14 @@ public class ReporteCombustibleService {
         List<UsoVehiculoEntity> usos = new ArrayList<>();
         datos.usosPorVehiculo().values().forEach(usos::addAll);
         usos.sort(Comparator.comparing(UsoVehiculoEntity::getFechaSalida));
+        LocalDate hoy = LocalDate.now();
+        Map<Integer, List<Ventana>> ventanas = new HashMap<>();
+        datos.facturasPorVehiculo().forEach((id, facturas) -> ventanas.put(id, llenados(facturas, datos, hoy, mes.atEndOfMonth()).stream()
+                .filter(Llenado::deFactura).map(l -> new Ventana(l.desde(), l.fin(), l.mes())).collect(Collectors.toList())));
         for (UsoVehiculoEntity u : usos) {
             LocalDate ds = dia(u.getFechaSalida());
-            if (ds == null || !YearMonth.from(ds).equals(mes) || u.getKmLlegada() == null || u.getSitio() == null) continue;
+            if (ds == null || u.getKmLlegada() == null || u.getSitio() == null) continue;
+            if (!mesDelViaje(ds, ventanas.get(u.getVehiculo().getIdVehiculo())).equals(mes)) continue;
             double km = Math.max(0, u.getKmLlegada() - u.getKmSalida());
             Integer idV = u.getVehiculo().getIdVehiculo();
             Double rend = u.getVehiculo().getRendimientoManual() != null ? u.getVehiculo().getRendimientoManual() : rendimientoMes.get(idV);
