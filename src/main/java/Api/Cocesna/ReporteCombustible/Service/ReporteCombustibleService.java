@@ -186,6 +186,12 @@ public class ReporteCombustibleService {
                 boolean dentro = !dia.isAfter(v.fin()) && (dia.isAfter(v.desde()) || (primera && dia.equals(v.desde())));
                 if (dentro) return v.mes();
             }
+            // Despues de la ultima factura del periodo anterior, los viajes ya son del mes siguiente si una factura de ese mes
+            // empezo su periodo antes de este dia (ej.: una sola factura del 28/09 que se liquida en octubre: el viaje del 30/09).
+            YearMonth siguiente = YearMonth.from(dia).plusMonths(1);
+            for (Ventana v : ventanas) {
+                if (v.mes().equals(siguiente) && !v.desde().isAfter(dia)) return siguiente;
+            }
         }
         return YearMonth.from(dia);
     }

@@ -379,5 +379,10 @@ class ReporteCombustibleServiceTest {
         assertEquals(YearMonth.of(2026, 9), ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 9, 27), ventanas));
         assertEquals(oct, ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 10, 25), ventanas));
         assertEquals(YearMonth.of(2026, 9), ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 9, 30), null));
+
+        // una sola factura del 28/09 liquidada en octubre: el viaje del 30/09 (despues de su dia) tambien es de octubre
+        var unaSola = List.of(new ReporteCombustibleService.Ventana(LocalDate.of(2026, 9, 28), LocalDate.of(2026, 9, 28), oct));
+        assertEquals(oct, ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 9, 30), unaSola));
+        assertEquals(YearMonth.of(2026, 9), ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 9, 27), unaSola));
     }
 }
