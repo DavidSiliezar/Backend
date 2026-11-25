@@ -225,61 +225,111 @@ public class LiquidacionService {
         return new Sugerencia(cambios, r4(nuevo), r4(total + faltante - nuevo), grande);
     }
 
+    /** El cambio mas grande de un solo vehiculo dentro de la opcion: lo que se busca que sea pequeno. */
+    private static double maximo(Sugerencia s) {
+        return s.cambios().stream().mapToDouble(c -> Math.abs(c.cambioPorcentaje())).max().orElse(0);
+    }
+
+    private static final Comparator<Sugerencia> MAS_SUAVE =
+            Comparator.<Sugerencia>comparingDouble(LiquidacionService::maximo).thenComparingDouble(s -> magnitud(s.cambios()));
+
     private static List<Sugerencia> mejores(List<Sugerencia> l) {
-        l.sort(Comparator.comparingDouble(s -> magnitud(s.cambios())));
+        l.sort(MAS_SUAVE);
         return l.size() > MAX_SUGERENCIAS ? new ArrayList<>(l.subList(0, MAX_SUGERENCIAS)) : l;
     }
 
     /**
-     * El cambio mas pequeno que cuadra, de uno o dos vehiculos (nunca de todos), en este orden:
-     * 1) un vehiculo, con rendimiento en 2 decimales o precio en centavos (se mezclan y se ordenan por el cambio relativo);
-     * 2) si ninguno alcanza el centavo, dos vehiculos (uno se mueve unos pasos y el otro cierra lo que falta);
-     * 3) si aun asi no, un vehiculo con rendimiento en 3 o 4 decimales. Se devuelven las 3 mejores.
+     * Opciones para cuadrar, primero la de cambios mas pequenos. Ivette prefiere repartir entre dos o tres vehiculos con
+     * cambios muy pequenos cada uno (nunca todos): se ofrece la mejor de tres, la mejor de dos y, como alternativa, la
+     * mejor de un solo vehiculo (rendimiento en 2 decimales o precio en centavos). Si no se puede repartir, van las de uno.
      */
     public static List<Sugerencia> sugerirPara(List<Veh> vehiculos, double faltante, double total) {
+        List<Veh> validos = vehiculos.stream().filter(v -> v.a() > 0 && v.rend() > 0 && v.valor() > 0).collect(Collectors.toList());
+
+        List<Sugerencia> repartidas = new ArrayList<>();
+        // tres vehiculos solo si queda al menos uno sin tocar
+        if (validos.size() >= 4) mejorRepartido(validos, 3, faltante, total, repartidas);
+        if (validos.size() >= 2) mejorRepartido(validos, 2, faltante, total, repartidas);
+
         List<Sugerencia> uno = new ArrayList<>();
-        for (Veh v : vehiculos) {
+        for (Veh v : validos) {
             for (CambioSugerido c : opciones(v, v.valor() + faltante, 2, true)) uno.add(armar(List.of(c), total, faltante));
         }
-        if (!uno.isEmpty()) return mejores(uno);
+        for (int dec = 3; dec <= 4 && uno.isEmpty() && repartidas.isEmpty(); dec++) {
+            for (Veh v : validos) {
+                for (CambioSugerido c : opciones(v, v.valor() + faltante, dec, false)) uno.add(armar(List.of(c), total, faltante));
+            }
+        }
+        if (repartidas.isEmpty()) return mejores(uno);
+        if (!uno.isEmpty()) repartidas.add(mejores(uno).get(0));
+        return mejores(repartidas);
+    }
 
-        List<Sugerencia> dos = new ArrayList<>();
-        for (Veh a : vehiculos) {
-            if (a.a() <= 0 || a.rend() <= 0) continue;
-            for (Veh b : vehiculos) {
-                if (a == b) continue;
-                Sugerencia mejor = null;
-                for (int k = -40; k <= 40; k++) {
-                    double r = Math.round((a.rend() + k * 0.01) * 100.0) / 100.0;
-                    if (k == 0 || r <= 0) continue;
-                    CambioSugerido ca = cambioRend(a, r);
-                    double resto = faltante - (ca.valorNuevo() - ca.valorActual());
-                    for (CambioSugerido cb : opciones(b, b.valor() + resto, 2, true)) {
-                        Sugerencia s = armar(List.of(ca, cb), total, faltante);
-                        if (mejor == null || magnitud(s.cambios()) < magnitud(mejor.cambios())) mejor = s;
-                    }
-                }
-                if (mejor != null) dos.add(mejor);
-            }
+    /** La mejor forma de repartir el faltante entre n vehiculos, con casi el mismo cambio relativo en cada uno. */
+    private static void mejorRepartido(List<Veh> vehiculos, int n, double faltante, double total, List<Sugerencia> destino) {
+        List<List<Veh>> grupos = new ArrayList<>();
+        combinar(vehiculos, n, 0, new ArrayList<>(), grupos);
+        Sugerencia mejor = null;
+        for (List<Veh> grupo : grupos) {
+            Sugerencia s = repartir(grupo, faltante, total);
+            if (s != null && (mejor == null || MAS_SUAVE.compare(s, mejor) < 0)) mejor = s;
         }
-        if (!dos.isEmpty()) {
-            // la misma pareja puede salir en los dos ordenes: se queda una
-            Map<String, Sugerencia> unicas = new LinkedHashMap<>();
-            for (Sugerencia s : dos) {
-                String clave = s.cambios().stream().map(CambioSugerido::placa).sorted().collect(Collectors.joining("|"));
-                unicas.merge(clave, s, (x, y) -> magnitud(x.cambios()) <= magnitud(y.cambios()) ? x : y);
-            }
-            return mejores(new ArrayList<>(unicas.values()));
-        }
+        if (mejor != null) destino.add(mejor);
+    }
 
-        for (int dec : new int[]{3, 4}) {
-            List<Sugerencia> fino = new ArrayList<>();
-            for (Veh v : vehiculos) {
-                for (CambioSugerido c : opciones(v, v.valor() + faltante, dec, false)) fino.add(armar(List.of(c), total, faltante));
-            }
-            if (!fino.isEmpty()) return mejores(fino);
+    private static void combinar(List<Veh> todos, int n, int desde, List<Veh> actual, List<List<Veh>> res) {
+        if (actual.size() == n) {
+            res.add(new ArrayList<>(actual));
+            return;
         }
-        return List.of();
+        for (int i = desde; i < todos.size(); i++) {
+            actual.add(todos.get(i));
+            combinar(todos, n, i + 1, actual, res);
+            actual.remove(actual.size() - 1);
+        }
+    }
+
+    private static Sugerencia repartir(List<Veh> grupo, double faltante, double total) {
+        double suma = grupo.stream().mapToDouble(Veh::valor).sum();
+        if (suma + faltante <= 0) return null;
+        double delta = suma / (suma + faltante) - 1;   // mismo % de rendimiento para todos
+        // el de menor valor cierra los centavos: cada paso suyo mueve menos dinero
+        List<Veh> libres = new ArrayList<>(grupo);
+        libres.sort(Comparator.comparingDouble(Veh::valor).reversed());
+        Veh cierre = libres.remove(libres.size() - 1);
+        for (int dec = 2; dec <= 4; dec++) {
+            List<Sugerencia> halladas = new ArrayList<>();
+            cerrar(libres, 0, delta, new ArrayList<>(), faltante, cierre, dec, total, faltante, halladas);
+            if (!halladas.isEmpty()) {
+                halladas.sort(MAS_SUAVE);
+                return halladas.get(0);
+            }
+        }
+        return null;
+    }
+
+    /** Prueba rendimientos (2 decimales) cercanos al reparto parejo y cierra la diferencia con el ultimo vehiculo. */
+    private static void cerrar(List<Veh> libres, int i, double delta, List<CambioSugerido> hechos, double resto, Veh cierre,
+                               int decCierre, double total, double faltante, List<Sugerencia> res) {
+        if (i == libres.size()) {
+            for (CambioSugerido c : opciones(cierre, cierre.valor() + resto, decCierre, false)) {
+                if (Math.signum(c.cambioPorcentaje()) != Math.signum(delta)) continue;   // todos hacia el mismo lado
+                List<CambioSugerido> todos = new ArrayList<>(hechos);
+                todos.add(c);
+                res.add(armar(todos, total, faltante));
+            }
+            return;
+        }
+        Veh v = libres.get(i);
+        double centro = Math.round(v.rend() * (1 + delta) * 100.0) / 100.0;
+        for (int k = -3; k <= 3; k++) {
+            double r = Math.round((centro + k * 0.01) * 100.0) / 100.0;
+            if (r <= 0 || Math.abs(r - v.rend()) < 0.005 || Math.signum(r - v.rend()) != Math.signum(delta)) continue;
+            CambioSugerido c = cambioRend(v, r);
+            hechos.add(c);
+            cerrar(libres, i + 1, delta, hechos, resto - (c.valorNuevo() - c.valorActual()), cierre, decCierre, total, faltante, res);
+            hechos.remove(hechos.size() - 1);
+        }
     }
 
     private List<Sugerencia> sugerir(Map<String, Acum> adj, Map<String, VehiculoEntity> porPlaca, double faltante, double total) {

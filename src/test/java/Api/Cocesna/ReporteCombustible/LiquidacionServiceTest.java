@@ -174,12 +174,11 @@ class LiquidacionServiceTest {
     }
 
     @Test
-    @DisplayName("Si no cuadra, propone el cambio minimo de un solo vehiculo (el precio en centavos si es lo que cuadra)")
+    @DisplayName("Primero reparte entre vehiculos; la alternativa de uno solo puede ser el precio en centavos")
     void sugierePrecioEnCentavos() {
         Cuadre c = service.cuadre(mes, 490.0);   // faltan $4.00: solo MI-2150 a $4.56 cuadra al centavo
-        assertEquals(1, c.sugerencias().size());
-        Sugerencia s = c.sugerencias().get(0);
-        assertEquals(1, s.cambios().size(), "un solo vehiculo");
+        assertEquals(2, c.sugerencias().get(0).cambios().size(), "primero la repartida");
+        Sugerencia s = c.sugerencias().stream().filter(o -> o.cambios().size() == 1).findFirst().orElseThrow();
         CambioSugerido x = s.cambios().get(0);
         assertEquals("MI-2150", x.placa());
         assertEquals("PRECIO", x.tipo());
@@ -195,17 +194,18 @@ class LiquidacionServiceTest {
         assertFalse(c.sugerencias().isEmpty());
         assertTrue(c.sugerencias().size() <= 3);
         Sugerencia primera = c.sugerencias().get(0);
-        assertEquals("MI-1510", primera.cambios().get(0).placa());
-        assertEquals("RENDIMIENTO", primera.cambios().get(0).tipo());
-        assertEquals(19.00, primera.cambios().get(0).sugerido(), 0.00001);
+        assertEquals(2, primera.cambios().size(), "primero la repartida entre dos");
+        CambioSugerido solo = c.sugerencias().stream().filter(o -> o.cambios().size() == 1).findFirst().orElseThrow().cambios().get(0);
+        assertEquals("MI-1510", solo.placa());
+        assertEquals("RENDIMIENTO", solo.tipo());
+        assertEquals(19.00, solo.sugerido(), 0.00001);
         for (Sugerencia s : c.sugerencias()) {
-            assertEquals(1, s.cambios().size());
             assertTrue(Math.abs(s.diferenciaResidual()) < 0.005);
             assertEquals(489.47, s.totalNuevo(), 0.006);
         }
         double anterior = 0;
         for (Sugerencia s : c.sugerencias()) {
-            double m = Math.abs(s.cambios().get(0).cambioPorcentaje());
+            double m = s.cambios().stream().mapToDouble(x -> Math.abs(x.cambioPorcentaje())).max().orElse(0);
             assertTrue(m >= anterior);
             anterior = m;
         }
@@ -242,7 +242,7 @@ class LiquidacionServiceTest {
     }
 
     @Test
-    @DisplayName("Si ningun vehiculo solo llega al centavo, propone mover dos (y nunca mas)")
+    @DisplayName("Con una diferencia de pocos centavos se cierra moviendo como mucho dos vehiculos")
     void dosVehiculos() {
         // Dos vehiculos "gruesos": con 2 decimales de rendimiento y centavos de precio ninguno llega solo
         LiquidacionService.Veh a = new LiquidacionService.Veh(1, "A-1", 66.0, 528.0, 120, 8);
@@ -254,7 +254,30 @@ class LiquidacionServiceTest {
             assertTrue(Math.abs(s.diferenciaResidual()) < 0.005);
             assertEquals(126.03, s.totalNuevo(), 0.006);
         }
-        assertEquals(2, r.get(0).cambios().size());
+    }
+
+    @Test
+    @DisplayName("Con varios vehiculos reparte entre tres, con cambios mas pequenos que moviendo uno solo (nunca todos)")
+    void reparteEntreTres() {
+        double precio = 4.423889;
+        double[][] datos = {{418, 33.6216}, {398, 44.0178}, {856, 25.6881}, {317, 23.4467}, {1181, 52.2462}, {642, 27.8073}};
+        List<LiquidacionService.Veh> vs = new java.util.ArrayList<>();
+        double total = 310;
+        for (int i = 0; i < datos.length; i++) {
+            double a = datos[i][0] * precio, valor = a / datos[i][1];
+            total += valor;
+            vs.add(new LiquidacionService.Veh(i + 1, "V-" + i, valor, a, datos[i][0], datos[i][1]));
+        }
+        List<Sugerencia> r = LiquidacionService.sugerirPara(vs, 820 - total, total);
+
+        Sugerencia primera = r.get(0);
+        assertEquals(3, primera.cambios().size());
+        assertTrue(primera.cambios().stream().allMatch(x -> Math.abs(x.cambioPorcentaje()) < 2), "cambios muy pequenos");
+        assertEquals(820.0, primera.totalNuevo(), 0.006);
+        for (Sugerencia s : r) {
+            assertTrue(s.cambios().size() < vs.size());
+            assertTrue(Math.abs(s.diferenciaResidual()) < 0.005);
+        }
     }
 
     @Test
