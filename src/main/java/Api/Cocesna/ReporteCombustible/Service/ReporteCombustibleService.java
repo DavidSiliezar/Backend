@@ -196,6 +196,14 @@ public class ReporteCombustibleService {
         return YearMonth.from(dia);
     }
 
+    /** Ventanas (periodos de llenado con km de factura) por vehiculo: la misma regla que usa la hoja de sitios. */
+    private Map<Integer, List<Ventana>> ventanasPorVehiculo(Datos datos, LocalDate hoy, YearMonth mes) {
+        Map<Integer, List<Ventana>> ventanas = new HashMap<>();
+        datos.facturasPorVehiculo().forEach((id, facturas) -> ventanas.put(id, llenados(facturas, datos, hoy, mes.atEndOfMonth()).stream()
+                .filter(Llenado::deFactura).map(l -> new Ventana(l.desde(), l.fin(), l.mes())).collect(Collectors.toList())));
+        return ventanas;
+    }
+
     private static Double r4(Double v) {
         return v == null ? null : Math.round(v * 10000.0) / 10000.0;
     }
@@ -341,6 +349,7 @@ public class ReporteCombustibleService {
         datos.usosPorVehiculo().forEach((id, usos) -> {
             if (usos.stream().anyMatch(u -> u.getFechaSalida() != null && YearMonth.from(dia(u.getFechaSalida())).equals(mes))) vehiculos.add(id);
         });
+        Map<Integer, List<Ventana>> ventanas = ventanasPorVehiculo(datos, hoy, mes);
         List<FilaCuadre> res = new ArrayList<>();
         for (Integer id : vehiculos) {
             List<FacturaCombustibleEntity> facturas = datos.facturasPorVehiculo().getOrDefault(id, List.of());
@@ -367,7 +376,8 @@ public class ReporteCombustibleService {
             if (ventanaDesde != null) {
                 for (UsoVehiculoEntity u : usos) {
                     LocalDate ds = dia(u.getFechaSalida());
-                    if (ds == null || u.getKmLlegada() == null || ds.isBefore(ventanaDesde) || ds.isAfter(ventanaHasta)) continue;
+                    // misma regla que la hoja de sitios: el mes lo da mesDelViaje con las ventanas de los llenados
+                    if (ds == null || u.getKmLlegada() == null || !mesDelViaje(ds, ventanas.get(id)).equals(mes)) continue;
                     kmSalidas += Math.max(0, u.getKmLlegada() - u.getKmSalida());
                 }
             }
@@ -386,9 +396,12 @@ public class ReporteCombustibleService {
     /** Niveles de combustible de salida y llegada de los viajes del mes, por placa (solo lectura). */
     public List<FilaNiveles> niveles(YearMonth mes) {
         Map<Integer, List<UsoVehiculoEntity>> porVehiculo = new TreeMap<>();
+        // mismo criterio de mes que el total de "km segun salidas": mesDelViaje con las ventanas de los llenados
+        Map<Integer, List<Ventana>> ventanas = ventanasPorVehiculo(cargarDatos(), LocalDate.now(), mes);
         for (UsoVehiculoEntity u : usoRepo.findAllByOrderByFechaSalidaDesc()) {
             LocalDate ds = dia(u.getFechaSalida());
-            if (ds == null || !YearMonth.from(ds).equals(mes) || u.getVehiculo() == null) continue;
+            if (ds == null || u.getVehiculo() == null) continue;
+            if (!mesDelViaje(ds, ventanas.get(u.getVehiculo().getIdVehiculo())).equals(mes)) continue;
             porVehiculo.computeIfAbsent(u.getVehiculo().getIdVehiculo(), k -> new ArrayList<>()).add(u);
         }
         List<FilaNiveles> res = new ArrayList<>();
@@ -459,9 +472,7 @@ public class ReporteCombustibleService {
         datos.usosPorVehiculo().values().forEach(usos::addAll);
         usos.sort(Comparator.comparing(UsoVehiculoEntity::getFechaSalida));
         LocalDate hoy = LocalDate.now();
-        Map<Integer, List<Ventana>> ventanas = new HashMap<>();
-        datos.facturasPorVehiculo().forEach((id, facturas) -> ventanas.put(id, llenados(facturas, datos, hoy, mes.atEndOfMonth()).stream()
-                .filter(Llenado::deFactura).map(l -> new Ventana(l.desde(), l.fin(), l.mes())).collect(Collectors.toList())));
+        Map<Integer, List<Ventana>> ventanas = ventanasPorVehiculo(datos, hoy, mes);
         for (UsoVehiculoEntity u : usos) {
             LocalDate ds = dia(u.getFechaSalida());
             if (ds == null || u.getKmLlegada() == null || u.getSitio() == null) continue;

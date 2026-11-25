@@ -295,6 +295,37 @@ class ReporteCombustibleServiceTest {
     }
 
     @Test
+    @DisplayName("Una placa con una sola factura del mes suma todos los viajes del mes en 'km segun salidas' (y la lista expandida suma lo mismo)")
+    void cuadreUnaSolaFacturaSumaTodosLosViajes() {
+        VehiculoEntity v = new VehiculoEntity();
+        v.setIdVehiculo(5);
+        v.setPlaca("MI-1212");
+        v.setKilometraje(1398.0);
+        facturaKm(31, "S-1", "2026-10-31", "20", 1000, 1398, "2026-10", v);   // 398 km en un solo dia de factura
+        int[][] tramos = {{1000, 1100}, {1100, 1180}, {1180, 1300}, {1300, 1398}};
+        String[] dias = {"2026-10-03", "2026-10-09", "2026-10-17", "2026-10-24"};
+        for (int i = 0; i < tramos.length; i++) {
+            UsoVehiculoEntity u = new UsoVehiculoEntity();
+            u.setVehiculo(v);
+            u.setSitio(aies);
+            u.setKmSalida(tramos[i][0]);
+            u.setKmLlegada(tramos[i][1]);
+            u.setFechaSalida(fecha(dias[i]));
+            u.setFechaLlegada(fecha(dias[i]));
+            u.setEstado(UsoVehiculoEntity.CERRADO);
+            usos.add(u);
+        }
+        FilaCuadre c = service.cuadre(YearMonth.of(2026, 10)).stream().filter(x -> x.placa().equals("MI-1212")).findFirst().orElseThrow();
+        assertEquals(398.0, c.kmSalidas(), 0.001);
+        assertEquals(398.0, c.kmCargas(), 0.001);
+        assertEquals("OK", c.estado());
+        FilaNiveles n = service.niveles(YearMonth.of(2026, 10)).stream().filter(x -> x.placa().equals("MI-1212")).findFirst().orElseThrow();
+        assertEquals(4, n.viajes().size());
+        double suma = n.viajes().stream().mapToDouble(x -> x.kmLlegada() - x.kmSalida()).sum();
+        assertEquals(c.kmSalidas(), suma, 0.001);
+    }
+
+    @Test
     @DisplayName("Las facturas sin km conservan el calculo por odometro de siempre")
     void sinKmSigueIgual() {
         vehiculoConFacturasDeKm();

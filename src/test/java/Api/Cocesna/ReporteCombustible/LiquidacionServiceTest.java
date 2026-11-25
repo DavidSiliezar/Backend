@@ -146,6 +146,7 @@ class LiquidacionServiceTest {
         assertEquals(4.0, c.diferencia(), 0.0001);               // vales 490 - liquidado 486
         assertEquals(490.5, c.totalFacturas(), 0.0001);          // la de septiembre no cuenta
         assertEquals(4.5, c.diferenciaFacturas(), 0.0001);       // facturas 490.50 - liquidado 486
+        assertEquals(2, c.cantidadFacturas());
         assertFalse(c.cuadra());
     }
 

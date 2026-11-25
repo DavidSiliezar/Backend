@@ -45,12 +45,13 @@ public final class LiquidacionDTO {
      * @param diferenciaVales valesUsados - total liquidado (informativo)
      * @param totalFacturas   suma del total de las facturas que se liquidan en el mes (null si no hay facturas)
      * @param diferenciaFacturas totalFacturas - total liquidado (null si no hay facturas)
+     * @param cantidadFacturas cuantas facturas se liquidan en el mes
      */
     public record Cuadre(String mes, Double objetivo, String objetivoOrigen, Double totalVehiculos, Double totalPlantas,
                          Double total, Double diferencia, boolean cuadra, List<FilaVehiculo> vehiculos,
                          List<Sugerencia> sugerencias, List<AjusteVista> ajustes,
                          Double valesUsados, long cantidadValesUsados, Double diferenciaVales,
-                         Double totalFacturas, Double diferenciaFacturas) {}
+                         Double totalFacturas, Double diferenciaFacturas, long cantidadFacturas) {}
 
     /** Peticion para guardar un ajuste (uno por vehiculo y mes; si ya existe se reemplaza). */
     @Data
