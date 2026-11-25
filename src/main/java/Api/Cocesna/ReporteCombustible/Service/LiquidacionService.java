@@ -250,6 +250,8 @@ public class LiquidacionService {
         // tres vehiculos solo si queda al menos uno sin tocar
         if (validos.size() >= 4) mejorRepartido(validos, 3, faltante, total, repartidas);
         if (validos.size() >= 2) mejorRepartido(validos, 2, faltante, total, repartidas);
+        // como lo hace Ivette: unos centavos de precio en uno o dos vehiculos y el resto con el rendimiento de otro
+        mejorMixto(validos, faltante, total, repartidas);
 
         List<Sugerencia> uno = new ArrayList<>();
         for (Veh v : validos) {
@@ -275,6 +277,50 @@ public class LiquidacionService {
             if (s != null && (mejor == null || MAS_SUAVE.compare(s, mejor) < 0)) mejor = s;
         }
         if (mejor != null) destino.add(mejor);
+    }
+
+    /** Centavos de precio que se pueden mover por vehiculo al combinar precio y rendimiento. */
+    private static final int MAX_CENTAVOS = 3;
+
+    private static void mejorMixto(List<Veh> vehiculos, double faltante, double total, List<Sugerencia> destino) {
+        if (vehiculos.size() < 2 || faltante == 0) return;
+        List<Sugerencia> halladas = new ArrayList<>();
+        int maxConPrecio = vehiculos.size() >= 4 ? 2 : 1;   // junto con el que cierra, nunca se tocan todos de mas de dos
+        for (int n = 1; n <= maxConPrecio; n++) {
+            List<List<Veh>> grupos = new ArrayList<>();
+            combinar(vehiculos, n, 0, new ArrayList<>(), grupos);
+            for (List<Veh> grupo : grupos) moverPrecio(vehiculos, grupo, 0, new ArrayList<>(), faltante, faltante, total, halladas);
+        }
+        halladas.stream().min(MAS_SUAVE).ifPresent(destino::add);
+    }
+
+    /** Prueba 1 a MAX_CENTAVOS de precio en cada vehiculo del grupo y cierra con el rendimiento de uno que no este en el. */
+    private static void moverPrecio(List<Veh> todos, List<Veh> grupo, int i, List<CambioSugerido> hechos, double resto,
+                                    double faltante, double total, List<Sugerencia> res) {
+        if (i == grupo.size()) {
+            for (Veh cierre : todos) {
+                if (grupo.contains(cierre)) continue;
+                for (CambioSugerido c : opciones(cierre, cierre.valor() + resto, 2, false)) {
+                    // el valor del que cierra se mueve hacia el mismo lado que el faltante
+                    if (Math.signum(c.valorNuevo() - c.valorActual()) != Math.signum(faltante)) continue;
+                    List<CambioSugerido> cambios = new ArrayList<>(hechos);
+                    cambios.add(c);
+                    res.add(armar(cambios, total, faltante));
+                }
+            }
+            return;
+        }
+        Veh v = grupo.get(i);
+        if (v.precio() <= 0 || v.galones() <= 0) return;
+        long centavos = Math.round(v.precio() * 100);
+        for (int k = 1; k <= MAX_CENTAVOS; k++) {
+            double nuevo = (centavos + (long) Math.signum(faltante) * k) / 100.0;
+            if (nuevo <= 0) continue;
+            CambioSugerido c = cambioPrecio(v, nuevo);
+            hechos.add(c);
+            moverPrecio(todos, grupo, i + 1, hechos, resto - (c.valorNuevo() - c.valorActual()), faltante, total, res);
+            hechos.remove(hechos.size() - 1);
+        }
     }
 
     private static void combinar(List<Veh> todos, int n, int desde, List<Veh> actual, List<List<Veh>> res) {

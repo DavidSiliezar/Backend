@@ -415,6 +415,21 @@ public class ReporteCombustibleService {
         return elegida.getGalones().signum() > 0 ? d(elegida.getTotal()) / d(elegida.getGalones()) : null;
     }
 
+    /**
+     * Rendimiento con el que parte la liquidacion: el de la medicion sin decimales, como lo escribe Ivette en las hojas de
+     * sitio (33.62 -> 33). La Medicion conserva el valor exacto.
+     */
+    public static Double rendimientoLiquidacion(Double medido) {
+        if (medido == null) return null;
+        double entero = Math.floor(medido + 1e-9);
+        return entero >= 1 ? entero : medido;
+    }
+
+    /** Precio por galon con el que parte la liquidacion: a dos decimales (4.4239 -> 4.42). */
+    public static Double precioLiquidacion(Double precio) {
+        return precio == null ? null : Math.round(precio * 100.0) / 100.0;
+    }
+
     public Sitios sitios(YearMonth mes) {
         return sitios(mes, true);
     }
@@ -453,8 +468,9 @@ public class ReporteCombustibleService {
             if (!mesDelViaje(ds, ventanas.get(u.getVehiculo().getIdVehiculo())).equals(mes)) continue;
             double km = Math.max(0, u.getKmLlegada() - u.getKmSalida());
             Integer idV = u.getVehiculo().getIdVehiculo();
-            Double rend = u.getVehiculo().getRendimientoManual() != null ? u.getVehiculo().getRendimientoManual() : rendimientoMes.get(idV);
-            Double precio = precioVigente(datos.facturasPorVehiculo().get(idV), ds);
+            Double rend = u.getVehiculo().getRendimientoManual() != null ? u.getVehiculo().getRendimientoManual()
+                    : rendimientoLiquidacion(rendimientoMes.get(idV));
+            Double precio = precioLiquidacion(precioVigente(datos.facturasPorVehiculo().get(idV), ds));
             AjusteLiquidacionEntity aj = ajustes.get(idV);
             if (aj != null) {   // ajuste guardado para cuadrar la liquidacion: manda sobre el rendimiento y el precio calculados
                 if (aj.getRendimiento() != null) rend = aj.getRendimiento().doubleValue();

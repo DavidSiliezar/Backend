@@ -216,10 +216,11 @@ class ReporteCombustibleServiceTest {
         assertEquals("413226", aiesRep.centroCosto());
         FilaSitio primera = aiesRep.filas().get(0);                 // 1 de octubre, 150 km
         assertEquals(150.0, primera.kmRecorridos(), 0.001);
-        assertEquals(25.688, primera.rendimiento(), 0.001);
-        double precio = 50.0 / 11.3023;                               // factura 17322, la vigente al 1 de octubre
-        assertEquals(150.0 / 25.688 * precio, primera.valor(), 0.01);
-        assertEquals(856.0 / 25.688 * precio, aiesRep.total(), 1.0);  // los precios de las tres facturas son casi iguales
+        assertEquals(25.0, primera.rendimiento(), 0.001);             // la liquidacion parte del rendimiento sin decimales
+        double precio = 4.42;                                         // factura 17322 (50 / 11.3023 = 4.4239) a 2 decimales
+        assertEquals(150.0 / 25.0 * precio, primera.valor(), 0.01);
+        assertEquals(856.0 / 25.0 * precio, aiesRep.total(), 1.0);    // los precios de las tres facturas son casi iguales
+        assertEquals(25.688, service.medicion(YearMonth.of(2026, 10)).vehiculos().get(0).rendimiento(), 0.001);   // la Medicion no cambia
         assertEquals(1, s.sap().size());
         assertEquals("Debe", s.sap().get(0).tipo());
         assertEquals(aiesRep.total(), s.totalHaber(), 0.0001);
