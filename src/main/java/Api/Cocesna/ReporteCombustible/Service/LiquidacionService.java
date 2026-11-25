@@ -123,7 +123,8 @@ public class LiquidacionService {
         }
         Double diferencia = objetivo == null ? null : r4(objetivo - total);
         // Diferencia 2: contra el total de las facturas del mes
-        Double totalFacturas = totalFacturasDelMes(mes);
+        double[] facturasMes = totalFacturasDelMes(mes);   // {suma, cantidad}
+        Double totalFacturas = facturasMes[1] == 0 ? null : facturasMes[0];
         Double difFacturas = totalFacturas == null ? null : r4(totalFacturas - total);
         boolean cuadra = (diferencia != null || difFacturas != null)
                 && (diferencia == null || Math.abs(diferencia) < TOLERANCIA)
@@ -150,16 +151,16 @@ public class LiquidacionService {
         List<AjusteVista> vistas = ajustes.values().stream().map(this::aVista).sorted(Comparator.comparing(AjusteVista::idAjuste)).collect(Collectors.toList());
         return new Cuadre(mes.toString(), objetivo == null ? null : r4(objetivo), origen, r4(totalVehiculos), r4(totalPlantas), r4(total),
                 diferencia, cuadra, filas, sugerencias, vistas, r2(valesUsados), nVales, r2(valesUsados - total),
-                totalFacturas == null ? null : r4(totalFacturas), difFacturas);
+                totalFacturas == null ? null : r4(totalFacturas), difFacturas, (long) facturasMes[1]);
     }
 
-    /** Suma del total de las facturas que se liquidan en el mes (su mes de liquidacion, o el de emision si no tienen). Null si no hay. */
-    private Double totalFacturasDelMes(YearMonth mes) {
+    /** Suma del total de las facturas que se liquidan en el mes (su mes de liquidacion, o el de emision si no tienen). Devuelve {suma, cantidad}. */
+    private double[] totalFacturasDelMes(YearMonth mes) {
         String clave = mes.toString();
         double suma = 0;
         int n = 0;
         List<FacturaCombustibleEntity> todas = facturaRepo.filtrar(null, null, null);
-        if (todas == null) return null;
+        if (todas == null) return new double[]{0, 0};
         for (FacturaCombustibleEntity f : todas) {
             String liq = f.getMesLiquidacion();
             boolean delMes = liq != null ? clave.equals(liq) : f.getFechaEmision() != null && YearMonth.from(f.getFechaEmision()).equals(mes);
@@ -167,7 +168,7 @@ public class LiquidacionService {
             suma += f.getTotal().doubleValue();
             n++;
         }
-        return n == 0 ? null : suma;
+        return new double[]{suma, n};
     }
 
     // ------------------------------------------------------------------ sugerencias del cambio minimo
