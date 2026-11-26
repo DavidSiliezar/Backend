@@ -25,6 +25,10 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.Comparator;
+import java.util.Objects;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -72,7 +76,25 @@ public class FacturaCombustibleService {
     }
 
     public List<FacturaCombustibleDTO> listar(Integer idVehiculo, LocalDate desde, LocalDate hasta) {
-        return repo.filtrar(idVehiculo, desde, hasta).stream().map(this::aDTO).collect(Collectors.toList());
+        List<FacturaCombustibleEntity> lista = repo.filtrar(idVehiculo, desde, hasta);
+        // km final escrito a mano que no coincide con el km inicial de la factura siguiente de la placa (se avisa en pantalla)
+        Map<Integer, List<FacturaCombustibleEntity>> porPlaca = new HashMap<>();
+        for (FacturaCombustibleEntity f : repo.filtrar(idVehiculo, null, null)) {
+            if (f.getVehiculo() != null && f.getKmInicial() != null) porPlaca.computeIfAbsent(f.getVehiculo().getIdVehiculo(), k -> new ArrayList<>()).add(f);
+        }
+        porPlaca.values().forEach(l -> l.sort(ORDEN_CRONOLOGICO));
+        return lista.stream().map(f -> {
+            FacturaCombustibleDTO d = aDTO(f);
+            List<FacturaCombustibleEntity> cadena = f.getVehiculo() == null ? null : porPlaca.get(f.getVehiculo().getIdVehiculo());
+            boolean automatico = f.getKmFinalAuto() != null && f.getKmFinalAuto() == 1;
+            if (cadena != null && f.getKmFinal() != null && !automatico) {
+                int i = cadena.indexOf(f);
+                if (i >= 0 && i + 1 < cadena.size() && !Objects.equals(cadena.get(i + 1).getKmInicial(), f.getKmFinal())) {
+                    d.setKmSiguiente(cadena.get(i + 1).getKmInicial());
+                }
+            }
+            return d;
+        }).collect(Collectors.toList());
     }
 
     public FacturaCombustibleDTO obtener(Integer id) {
@@ -89,7 +111,7 @@ public class FacturaCombustibleService {
         aplicar(f, dto, numero);
         f.setRegistradaPor(usuarioRepo.findByCorreoIgnoreCase(correo).orElse(null));
         FacturaCombustibleEntity guardada = repo.save(f);
-        completarKmFinales(guardada);
+        resincronizarKm(idDe(guardada), guardada);
         vincularVales(guardada, null);
         return aDTO(guardada);
     }
@@ -103,9 +125,11 @@ public class FacturaCombustibleService {
             if (!otra.getIdFactura().equals(id)) throw new IllegalArgumentException("Ya existe una factura con el numero " + numero);
         });
         String cuponesAntes = f.getCupones();
+        Integer idAntes = idDe(f);
         aplicar(f, dto, numero);
         FacturaCombustibleEntity guardada = repo.save(f);
-        completarKmFinales(guardada);
+        resincronizarKm(idDe(guardada), guardada);
+        if (idAntes != null && !idAntes.equals(idDe(guardada))) resincronizarKm(idAntes, null);   // la factura cambio de placa
         vincularVales(guardada, cuponesAntes);
         return aDTO(guardada);
     }
@@ -119,32 +143,46 @@ public class FacturaCombustibleService {
         } catch (RuntimeException e) {
             LOG.warn("No se pudieron liberar los vales de la factura {}: {}", id, e.getMessage());
         }
+        Integer idVeh = idDe(f);
         repo.delete(f);
+        resincronizarKm(idVeh, null);   // el km final automatico de la anterior se recalcula sin esta factura
     }
 
+    private static Integer idDe(FacturaCombustibleEntity f) {
+        return f.getVehiculo() == null ? null : f.getVehiculo().getIdVehiculo();
+    }
+
+    private static final Comparator<FacturaCombustibleEntity> ORDEN_CRONOLOGICO = Comparator
+            .comparing(FacturaCombustibleEntity::getFechaEmision)
+            .thenComparing(x -> x.getIdFactura() == null ? Integer.MAX_VALUE : x.getIdFactura());
+
     /**
-     * El km final de una factura es el km inicial de la siguiente del mismo vehiculo. Al guardar una factura con km inicial:
-     * (1) la factura anterior que aun no tiene km final lo recibe de esta, y (2) si esta no tiene km final y ya hay una factura
-     * posterior, lo toma de ella. Nunca se pisa un km final escrito a mano, ni se completa con un km menor que el inicial.
+     * El km final de una factura es el km inicial de la siguiente del mismo vehiculo. Se vuelve a calcular toda la cadena de la placa
+     * cada vez que se guarda o se borra una factura: el km final que esta vacio o que ya era automatico (KM_FINAL_AUTO = 1) toma
+     * el km inicial de la siguiente factura con km (y se queda vacio si no hay siguiente, o si ese km es menor que el inicial).
+     * Un km final escrito a mano nunca se toca. Asi, al corregir el km inicial de una factura, el automatico de la anterior cambia solo.
      */
-    private void completarKmFinales(FacturaCombustibleEntity f) {
-        if (f.getVehiculo() == null || f.getKmInicial() == null) return;
-        Comparator<FacturaCombustibleEntity> orden = Comparator.comparing(FacturaCombustibleEntity::getFechaEmision)
-                .thenComparing(x -> x.getIdFactura() == null ? Integer.MAX_VALUE : x.getIdFactura());
-        FacturaCombustibleEntity previa = null, siguiente = null;
-        for (FacturaCombustibleEntity o : repo.filtrar(f.getVehiculo().getIdVehiculo(), null, null)) {
-            if (o == f || (o.getIdFactura() != null && o.getIdFactura().equals(f.getIdFactura())) || o.getKmInicial() == null) continue;
-            int c = orden.compare(o, f);
-            if (c < 0 && (previa == null || orden.compare(o, previa) > 0)) previa = o;
-            if (c > 0 && (siguiente == null || orden.compare(o, siguiente) < 0)) siguiente = o;
+    private void resincronizarKm(Integer idVehiculo, FacturaCombustibleEntity guardada) {
+        if (idVehiculo == null) return;
+        List<FacturaCombustibleEntity> cadena = new ArrayList<>();
+        for (FacturaCombustibleEntity o : repo.filtrar(idVehiculo, null, null)) {
+            if (guardada != null && (o == guardada || (o.getIdFactura() != null && o.getIdFactura().equals(guardada.getIdFactura())))) continue;
+            cadena.add(o);
         }
-        if (previa != null && previa.getKmFinal() == null && f.getKmInicial() >= previa.getKmInicial()) {
-            previa.setKmFinal(f.getKmInicial());
-            repo.save(previa);
-        }
-        if (f.getKmFinal() == null && siguiente != null && siguiente.getKmInicial() >= f.getKmInicial()) {
-            f.setKmFinal(siguiente.getKmInicial());
-            repo.save(f);
+        if (guardada != null) cadena.add(guardada);
+        cadena.removeIf(o -> o.getKmInicial() == null);
+        cadena.sort(ORDEN_CRONOLOGICO);
+        for (int i = 0; i < cadena.size(); i++) {
+            FacturaCombustibleEntity a = cadena.get(i);
+            boolean automatico = a.getKmFinalAuto() != null && a.getKmFinalAuto() == 1;
+            if (a.getKmFinal() != null && !automatico) continue;   // escrito a mano: no se toca
+            Double deseado = null;
+            if (i + 1 < cadena.size() && cadena.get(i + 1).getKmInicial() >= a.getKmInicial()) deseado = cadena.get(i + 1).getKmInicial();
+            boolean cambia = !Objects.equals(a.getKmFinal(), deseado) || (deseado != null) != automatico;
+            if (!cambia) continue;
+            a.setKmFinal(deseado);
+            a.setKmFinalAuto(deseado == null ? 0 : 1);
+            repo.save(a);
         }
     }
 
@@ -219,8 +257,11 @@ public class FacturaCombustibleService {
         f.setFechaEmision(dto.getFechaEmision());
         f.setVehiculo(vehiculo);
         f.setSitio(sitio);
+        // El km final queda "automatico" solo si ya lo era y el usuario no lo cambio (el formulario lo devuelve tal cual al editar)
+        boolean seguiaAutomatico = f.getKmFinalAuto() != null && f.getKmFinalAuto() == 1 && kmFinal != null && kmFinal.equals(f.getKmFinal());
         f.setKmInicial(kmInicial);
         f.setKmFinal(kmFinal);
+        f.setKmFinalAuto(seguiaAutomatico ? 1 : 0);
         f.setMesLiquidacion(mesLiquidacion);
         f.setTipoCombustible(vacioANulo(dto.getTipoCombustible()));
         f.setGalones(dto.getGalones().setScale(4, RoundingMode.HALF_UP));
@@ -284,6 +325,7 @@ public class FacturaCombustibleService {
         }
         d.setKmInicial(f.getKmInicial());
         d.setKmFinal(f.getKmFinal());
+        d.setKmFinalAuto(f.getKmFinalAuto() != null && f.getKmFinalAuto() == 1);
         if (f.getKmInicial() != null && f.getKmFinal() != null) {
             d.setKmRecorridos(BigDecimal.valueOf(f.getKmFinal() - f.getKmInicial()).setScale(1, RoundingMode.HALF_UP).doubleValue());
         }
