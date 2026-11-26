@@ -242,6 +242,94 @@ class FacturaCombustibleServiceTest {
         assertTrue(e.getMessage().startsWith("Cupones"));
     }
 
+    private FacturaCombustibleDTO dtoDe(FacturaCombustibleEntity f) {
+        FacturaCombustibleDTO d = factura18154();
+        d.setNumeroFactura(f.getNumeroFactura());
+        d.setFechaEmision(f.getFechaEmision());
+        d.setKmInicial(f.getKmInicial());
+        d.setKmFinal(f.getKmFinal());
+        d.setCupones(null);
+        return d;
+    }
+
+    @Test
+    @DisplayName("El km final completado por el sistema queda marcado como automatico")
+    void kmFinalAutomaticoQuedaMarcado() {
+        FacturaCombustibleEntity anterior = facturaConKm(1, "2026-09-29", 101946.0, null);
+        when(repo.filtrar(eq(7), any(), any())).thenReturn(List.of(anterior));
+        FacturaCombustibleDTO nueva = factura18154();
+        nueva.setFechaEmision(LocalDate.of(2026, 10, 27));
+        nueva.setKmInicial(102344.0);
+        service.crear(nueva, "x@x.com");
+        assertEquals(1, anterior.getKmFinalAuto());
+        assertEquals(102344.0, anterior.getKmFinal());
+    }
+
+    @Test
+    @DisplayName("Al corregir el km inicial de la siguiente factura, el km final automatico de la anterior cambia solo")
+    void corregirKmInicialActualizaElAutomatico() {
+        FacturaCombustibleEntity anterior = facturaConKm(1, "2026-09-29", 101946.0, 102344.0);
+        anterior.setKmFinalAuto(1);
+        FacturaCombustibleEntity siguiente = facturaConKm(2, "2026-10-27", 102344.0, null);
+        siguiente.setCupones(null);
+        when(repo.findById(2)).thenReturn(Optional.of(siguiente));
+        when(repo.filtrar(eq(7), any(), any())).thenReturn(List.of(anterior, siguiente));
+        FacturaCombustibleDTO cambio = dtoDe(siguiente);
+        cambio.setKmInicial(102400.0);   // se corrige el km inicial
+        service.actualizar(2, cambio);
+        assertEquals(102400.0, anterior.getKmFinal());
+        assertEquals(1, anterior.getKmFinalAuto());
+    }
+
+    @Test
+    @DisplayName("Un km final escrito a mano no cambia al corregir la siguiente factura; la lista avisa que no coincide")
+    void kmFinalAManoNoCambiaPeroSeAvisa() {
+        FacturaCombustibleEntity anterior = facturaConKm(1, "2026-09-29", 101946.0, 102300.0);   // a mano (auto = 0)
+        FacturaCombustibleEntity siguiente = facturaConKm(2, "2026-10-27", 102344.0, null);
+        when(repo.findById(2)).thenReturn(Optional.of(siguiente));
+        when(repo.filtrar(any(), any(), any())).thenReturn(List.of(siguiente, anterior));
+        FacturaCombustibleDTO cambio = dtoDe(siguiente);
+        cambio.setKmInicial(102400.0);
+        service.actualizar(2, cambio);
+        assertEquals(102300.0, anterior.getKmFinal());
+        assertEquals(0, anterior.getKmFinalAuto());
+        siguiente.setKmInicial(102400.0);
+        List<FacturaCombustibleDTO> lista = service.listar(null, null, null);
+        FacturaCombustibleDTO ant = lista.stream().filter(x -> "F1".equals(x.getNumeroFactura())).findFirst().orElseThrow();
+        assertEquals(102400.0, ant.getKmSiguiente());
+        assertFalse(ant.getKmFinalAuto());
+    }
+
+    @Test
+    @DisplayName("Al editar una factura con km final automatico y devolverlo igual, sigue siendo automatico; si lo cambia, pasa a mano")
+    void editarConservaOCambiaLaMarca() {
+        FacturaCombustibleEntity f = facturaConKm(1, "2026-09-29", 101946.0, 102344.0);
+        f.setKmFinalAuto(1);
+        FacturaCombustibleEntity sig = facturaConKm(2, "2026-10-27", 102344.0, null);
+        when(repo.findById(1)).thenReturn(Optional.of(f));
+        when(repo.filtrar(eq(7), any(), any())).thenReturn(List.of(f, sig));
+        service.actualizar(1, dtoDe(f));
+        assertEquals(1, f.getKmFinalAuto());
+        FacturaCombustibleDTO manual = dtoDe(f);
+        manual.setKmFinal(102350.0);
+        service.actualizar(1, manual);
+        assertEquals(0, f.getKmFinalAuto());
+        assertEquals(102350.0, f.getKmFinal());
+    }
+
+    @Test
+    @DisplayName("Al borrar la factura siguiente, el km final automatico de la anterior vuelve a quedar pendiente")
+    void borrarSiguienteDejaPendienteElAutomatico() {
+        FacturaCombustibleEntity anterior = facturaConKm(1, "2026-09-29", 101946.0, 102344.0);
+        anterior.setKmFinalAuto(1);
+        FacturaCombustibleEntity siguiente = facturaConKm(2, "2026-10-27", 102344.0, null);
+        when(repo.findById(2)).thenReturn(Optional.of(siguiente));
+        when(repo.filtrar(eq(7), any(), any())).thenReturn(List.of(anterior));   // ya sin la borrada
+        service.eliminar(2);
+        assertNull(anterior.getKmFinal());
+        assertEquals(0, anterior.getKmFinalAuto());
+    }
+
     @Test
     @DisplayName("Sin ninguna carga registrada, la factura lo dice en vez de marcar una diferencia")
     void sinCargas() {

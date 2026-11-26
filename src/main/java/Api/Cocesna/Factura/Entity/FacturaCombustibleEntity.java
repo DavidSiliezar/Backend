@@ -75,6 +75,10 @@ public class FacturaCombustibleEntity {
     @Column(name = "KM_FINAL")
     private Double kmFinal;
 
+    /** 1 = el km final lo completo el sistema con el km inicial de la factura siguiente (se actualiza solo); 0 = escrito a mano o sin km final. */
+    @Column(name = "KM_FINAL_AUTO", nullable = false)
+    private Integer kmFinalAuto = 0;
+
     /** Mes en que se liquida la factura, "yyyy-MM". Por defecto el de emision; una factura anterior puede liquidarse despues. */
     @Column(name = "MES_LIQUIDACION", nullable = false, length = 7)
     private String mesLiquidacion;

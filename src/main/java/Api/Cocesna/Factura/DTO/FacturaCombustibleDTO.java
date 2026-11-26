@@ -46,6 +46,12 @@ public class FacturaCombustibleDTO {
     @DecimalMin(value = "0", message = "El km final no puede ser negativo")
     private Double kmFinal;
 
+    /** Solo lectura: true si el km final lo completo el sistema (se actualiza solo al corregir el km inicial de la factura siguiente). */
+    private Boolean kmFinalAuto;
+
+    /** Solo lectura: km inicial de la factura siguiente de la placa, cuando el km final escrito a mano no coincide con el. */
+    private Double kmSiguiente;
+
     /** Solo lectura: kmFinal - kmInicial. */
     private Double kmRecorridos;
 
