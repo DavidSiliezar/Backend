@@ -35,11 +35,14 @@ public class FacturaCombustibleDTO {
     /** Solo lectura. */
     private String nombreSitio;
 
-    /** Kilometraje del tablero al iniciar el llenado. Va junto con kmFinal (los dos o ninguno). */
+    /** Kilometraje del tablero al iniciar el llenado. Obligatorio si se escribe kmFinal. */
     @DecimalMin(value = "0", message = "El km inicial no puede ser negativo")
     private Double kmInicial;
 
-    /** Kilometraje del tablero al terminar el llenado; no puede ser menor que kmInicial. */
+    /**
+     * Kilometraje del tablero al terminar el llenado; no puede ser menor que kmInicial. Opcional: al registrar la factura siguiente
+     * del mismo vehiculo se completa con el km inicial de esa nueva (sin pisar uno escrito a mano).
+     */
     @DecimalMin(value = "0", message = "El km final no puede ser negativo")
     private Double kmFinal;
 
@@ -89,4 +92,6 @@ public class FacturaCombustibleDTO {
     private BigDecimal diferenciaCargas;
     /** true si las cargas suman el total de la factura (tolerancia de 1 centavo). */
     private Boolean coincideConCargas;
+    /** true si no hay ninguna carga registrada con la que comparar (la diferencia no significa que la factura este mal). */
+    private Boolean sinCargas;
 }

@@ -387,6 +387,12 @@ public class ReporteCombustibleService {
                 if (ventanaDesde == null || ini.isBefore(ventanaDesde)) ventanaDesde = ini;
                 if (ventanaHasta == null || l.fin().isAfter(ventanaHasta)) ventanaHasta = l.fin();
             }
+            // facturas del mes que tienen km inicial pero aun no km final (se completa al registrar la siguiente)
+            List<String> sinKmFinal = new ArrayList<>();
+            for (FacturaCombustibleEntity fa : facturas) {
+                String liq = fa.getMesLiquidacion() != null ? fa.getMesLiquidacion() : YearMonth.from(fa.getFechaEmision()).toString();
+                if (liq.equals(mes.toString()) && fa.getKmInicial() != null && fa.getKmFinal() == null) sinKmFinal.add(fa.getNumeroFactura());
+            }
             int nCargas = 0;
             for (CombustibleEntity c : datos.cargasPorVehiculo().getOrDefault(id, List.of())) {
                 LocalDate dc = dia(c.getFechacarga());
@@ -402,12 +408,12 @@ public class ReporteCombustibleService {
                 }
             }
             if (ventanaDesde == null) {
-                res.add(new FilaCuadre(id, v.getPlaca(), null, null, null, toleranciaKm, "SIN_DATOS", nCargas, nFacturas));
+                res.add(new FilaCuadre(id, v.getPlaca(), null, null, null, toleranciaKm, "SIN_DATOS", nCargas, nFacturas, sinKmFinal));
                 continue;
             }
             double dif = kmCargas - kmSalidas;
             res.add(new FilaCuadre(id, v.getPlaca(), r4(kmSalidas), r4(kmCargas), r4(dif), toleranciaKm,
-                    Math.abs(dif) <= toleranciaKm ? "OK" : "AVISO", nCargas, nFacturas));
+                    Math.abs(dif) <= toleranciaKm ? "OK" : "AVISO", nCargas, nFacturas, sinKmFinal));
         }
         res.sort(Comparator.comparing(FilaCuadre::placa, Comparator.nullsLast(String::compareToIgnoreCase)));
         return res;
