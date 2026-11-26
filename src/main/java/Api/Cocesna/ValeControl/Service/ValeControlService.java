@@ -37,7 +37,6 @@ public class ValeControlService {
     static final Set<Integer> DENOMINACIONES = Set.of(5, 10, 20);
     static final int MAX_POR_INGRESO = 500;
     private static final Pattern CODIGO = Pattern.compile("^[A-Z0-9-]{1,30}$");
-    private static final Pattern RANGO = Pattern.compile("^([A-Z]*)(\\d+)\\s+AL\\s+([A-Z]*)(\\d+)$");
 
     private final ValeRepository repo;
     private final CompraValesRepository compraRepo;
@@ -58,29 +57,62 @@ public class ValeControlService {
 
     // ------------------------------------------------------------------ codigos
 
+    private static final Pattern PREFIJO_NUMERO = Pattern.compile("^([A-Z]*)(\\d+)$");
+
     /**
      * Convierte un texto en una lista de codigos. Separadores: coma, punto y coma, salto de linea o espacio.
-     * Admite rangos con el mismo prefijo: "AC10042 al AC10061" (conserva los ceros a la izquierda).
+     * Entiende los rangos como los imprime Puma: "AC10042 al AC10061", "DEL # AB 25 AL AB 29" (el "DEL" y el "#" sobran, y
+     * el prefijo puede ir separado del numero) y "AB 25 AL 29" (sin repetir el prefijo). Conserva los ceros a la izquierda.
+     * Si algo no se entiende (una palabra suelta, un "AL" sin codigos a los lados, prefijos distintos) lanza un error: nunca
+     * se crean vales con nombres como "DEL" o "AL".
      */
     public static List<String> expandirCodigos(String texto) {
         Set<String> res = new LinkedHashSet<>();
         if (texto == null || texto.isBlank()) return new ArrayList<>(res);
         for (String parte : texto.toUpperCase().split("[,;\\n\\r]+")) {
-            String p = parte.trim().replaceAll("\\s+", " ");
-            if (p.isEmpty()) continue;
-            Matcher m = RANGO.matcher(p);
-            if (m.matches() && m.group(1).equals(m.group(3))) {
-                long a = Long.parseLong(m.group(2)), b = Long.parseLong(m.group(4));
-                if (b < a) throw new IllegalArgumentException("El rango \"" + p.toLowerCase() + "\" termina antes de empezar");
-                if (b - a + 1 > MAX_POR_INGRESO) throw new IllegalArgumentException("Un rango no puede tener mas de " + MAX_POR_INGRESO + " vales");
-                int ancho = m.group(2).startsWith("0") ? m.group(2).length() : 0;
-                for (long n = a; n <= b; n++) res.add(m.group(1) + relleno(n, ancho));
-            } else {
-                for (String token : p.split(" ")) {
-                    if (!CODIGO.matcher(token).matches()) {
-                        throw new IllegalArgumentException("Codigo no valido: \"" + token + "\" (solo letras, numeros y guion, maximo 30)");
+            if (parte.isBlank() || parte.replace("#", " ").isBlank()) continue;
+            List<String> items = new ArrayList<>();   // codigos (o "AL" como operador)
+            String[] tokens = parte.replace("#", " ").trim().split("\\s+");
+            for (int i = 0; i < tokens.length; i++) {
+                String t = tokens[i];
+                if (t.isEmpty() || t.equals("DEL")) continue;       // palabra de relleno de la factura
+                if (t.equals("AL")) { items.add("AL"); continue; }
+                // prefijo separado del numero: "AB 25" = AB25
+                if (t.matches("[A-Z]+") && i + 1 < tokens.length && tokens[i + 1].matches("\\d+")) {
+                    t = t + tokens[++i];
+                }
+                items.add(t);
+            }
+            if (items.isEmpty()) {
+                throw new IllegalArgumentException("No se entiende el texto \"" + parte.trim().toLowerCase() + "\": escribe los codigos de los vales (por ejemplo AB25 al AB29)");
+            }
+            for (int i = 0; i < items.size(); i++) {
+                String t = items.get(i);
+                if (t.equals("AL")) {
+                    throw new IllegalArgumentException("No se entiende el texto \"" + parte.trim().toLowerCase()
+                            + "\": un \"al\" debe ir entre dos codigos (por ejemplo AB25 al AB29)");
+                }
+                boolean rango = i + 2 < items.size() && items.get(i + 1).equals("AL");
+                if (rango) {
+                    Matcher d = PREFIJO_NUMERO.matcher(t), h = PREFIJO_NUMERO.matcher(items.get(i + 2));
+                    if (!d.matches() || !h.matches()) {
+                        throw new IllegalArgumentException("No se entiende el rango \"" + parte.trim().toLowerCase() + "\"");
                     }
-                    res.add(token);
+                    String prefijoHasta = h.group(1).isEmpty() ? d.group(1) : h.group(1);   // "AB 25 AL 29": el mismo prefijo
+                    if (!d.group(1).equals(prefijoHasta)) {
+                        throw new IllegalArgumentException("El rango \"" + parte.trim().toLowerCase() + "\" mezcla prefijos distintos (" + d.group(1) + " y " + prefijoHasta + ")");
+                    }
+                    long a = Long.parseLong(d.group(2)), b = Long.parseLong(h.group(2));
+                    if (b < a) throw new IllegalArgumentException("El rango \"" + parte.trim().toLowerCase() + "\" termina antes de empezar");
+                    if (b - a + 1 > MAX_POR_INGRESO) throw new IllegalArgumentException("Un rango no puede tener mas de " + MAX_POR_INGRESO + " vales");
+                    int ancho = d.group(2).startsWith("0") ? d.group(2).length() : 0;
+                    for (long n = a; n <= b; n++) res.add(d.group(1) + relleno(n, ancho));
+                    i += 2;
+                } else {
+                    if (!CODIGO.matcher(t).matches() || !t.matches(".*\\d.*")) {
+                        throw new IllegalArgumentException("Codigo no valido: \"" + t + "\" (letras y un numero, por ejemplo AB25; solo letras, numeros y guion, maximo 30)");
+                    }
+                    res.add(t);
                 }
             }
         }

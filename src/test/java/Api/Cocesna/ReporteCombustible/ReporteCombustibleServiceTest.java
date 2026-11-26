@@ -326,6 +326,26 @@ class ReporteCombustibleServiceTest {
     }
 
     @Test
+    @DisplayName("Una factura con solo km inicial (sin km final) no rompe los reportes y el cuadre avisa cual falta")
+    void facturaSinKmFinal() {
+        VehiculoEntity v = new VehiculoEntity();
+        v.setIdVehiculo(6);
+        v.setPlaca("MI-1212");
+        v.setKilometraje(102400.0);
+        facturaKm(41, "A-1", "2026-09-29", "10", 101946, 102344, "2026-10", v);
+        facturaKm(42, "A-2", "2026-10-27", "10", 102344, 102344, "2026-10", v);
+        facturas.stream().filter(f -> "A-2".equals(f.getNumeroFactura())).forEach(f -> f.setKmFinal(null));   // aun sin la siguiente
+        YearMonth oct = YearMonth.of(2026, 10);
+        assertDoesNotThrow(() -> service.medicion(oct));
+        assertDoesNotThrow(() -> service.sitios(oct, true));
+        assertDoesNotThrow(() -> service.rendimiento("mes", LocalDate.of(2026, 10, 30)));
+        FilaCuadre c = service.cuadre(oct).stream().filter(x -> x.placa().equals("MI-1212")).findFirst().orElseThrow();
+        assertEquals(List.of("A-2"), c.facturasSinKmFinal());
+        FilaCuadre otra = service.cuadre(oct).stream().filter(x -> x.placa().equals("MI-1510")).findFirst().orElseThrow();
+        assertTrue(otra.facturasSinKmFinal().isEmpty());
+    }
+
+    @Test
     @DisplayName("Las facturas sin km conservan el calculo por odometro de siempre")
     void sinKmSigueIgual() {
         vehiculoConFacturasDeKm();

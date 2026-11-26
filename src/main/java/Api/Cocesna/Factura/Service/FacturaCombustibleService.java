@@ -24,6 +24,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -58,10 +59,11 @@ public class FacturaCombustibleService {
         this.sitioRepo = sitioRepo;
     }
 
-    /** Ultimo km final registrado para la placa (null si no hay): se usa para sugerir el km inicial de la siguiente factura. */
+    /** Ultima factura de la placa con kilometraje (null si no hay): se usa para sugerir el km inicial de la siguiente factura. */
     public UltimoKmDTO ultimoKm(Integer idVehiculo) {
-        return repo.findFirstByVehiculo_IdVehiculoAndKmFinalIsNotNullOrderByFechaEmisionDescIdFacturaDesc(idVehiculo).map(f -> {
+        return repo.findFirstByVehiculo_IdVehiculoAndKmInicialIsNotNullOrderByFechaEmisionDescIdFacturaDesc(idVehiculo).map(f -> {
             UltimoKmDTO d = new UltimoKmDTO();
+            d.setKmInicial(f.getKmInicial());
             d.setKmFinal(f.getKmFinal());
             d.setNumeroFactura(f.getNumeroFactura());
             d.setFechaEmision(f.getFechaEmision());
@@ -87,6 +89,7 @@ public class FacturaCombustibleService {
         aplicar(f, dto, numero);
         f.setRegistradaPor(usuarioRepo.findByCorreoIgnoreCase(correo).orElse(null));
         FacturaCombustibleEntity guardada = repo.save(f);
+        completarKmFinales(guardada);
         vincularVales(guardada, null);
         return aDTO(guardada);
     }
@@ -102,6 +105,7 @@ public class FacturaCombustibleService {
         String cuponesAntes = f.getCupones();
         aplicar(f, dto, numero);
         FacturaCombustibleEntity guardada = repo.save(f);
+        completarKmFinales(guardada);
         vincularVales(guardada, cuponesAntes);
         return aDTO(guardada);
     }
@@ -116,6 +120,32 @@ public class FacturaCombustibleService {
             LOG.warn("No se pudieron liberar los vales de la factura {}: {}", id, e.getMessage());
         }
         repo.delete(f);
+    }
+
+    /**
+     * El km final de una factura es el km inicial de la siguiente del mismo vehiculo. Al guardar una factura con km inicial:
+     * (1) la factura anterior que aun no tiene km final lo recibe de esta, y (2) si esta no tiene km final y ya hay una factura
+     * posterior, lo toma de ella. Nunca se pisa un km final escrito a mano, ni se completa con un km menor que el inicial.
+     */
+    private void completarKmFinales(FacturaCombustibleEntity f) {
+        if (f.getVehiculo() == null || f.getKmInicial() == null) return;
+        Comparator<FacturaCombustibleEntity> orden = Comparator.comparing(FacturaCombustibleEntity::getFechaEmision)
+                .thenComparing(x -> x.getIdFactura() == null ? Integer.MAX_VALUE : x.getIdFactura());
+        FacturaCombustibleEntity previa = null, siguiente = null;
+        for (FacturaCombustibleEntity o : repo.filtrar(f.getVehiculo().getIdVehiculo(), null, null)) {
+            if (o == f || (o.getIdFactura() != null && o.getIdFactura().equals(f.getIdFactura())) || o.getKmInicial() == null) continue;
+            int c = orden.compare(o, f);
+            if (c < 0 && (previa == null || orden.compare(o, previa) > 0)) previa = o;
+            if (c > 0 && (siguiente == null || orden.compare(o, siguiente) < 0)) siguiente = o;
+        }
+        if (previa != null && previa.getKmFinal() == null && f.getKmInicial() >= previa.getKmInicial()) {
+            previa.setKmFinal(f.getKmInicial());
+            repo.save(previa);
+        }
+        if (f.getKmFinal() == null && siguiente != null && siguiente.getKmInicial() >= f.getKmInicial()) {
+            f.setKmFinal(siguiente.getKmInicial());
+            repo.save(f);
+        }
     }
 
     /**
@@ -154,20 +184,29 @@ public class FacturaCombustibleService {
                     .orElseThrow(() -> new ResourceNotFoundException("Sitio no encontrado con ID: " + dto.getIdSitio()));
         }
 
-        // Kilometraje: solo en facturas de vehiculo, los dos valores juntos y el final no menor que el inicial.
+        // Kilometraje: solo en facturas de vehiculo. El km final es opcional (se completa con el inicial de la siguiente factura).
         Double kmInicial = dto.getKmInicial();
         Double kmFinal = dto.getKmFinal();
         if (sitio != null && (kmInicial != null || kmFinal != null)) {
             throw new IllegalArgumentException("Las facturas de un sitio no llevan kilometraje");
         }
-        if ((kmInicial == null) != (kmFinal == null)) {
-            throw new IllegalArgumentException("Escribe el km inicial y el km final (los dos o ninguno)");
+        if (kmInicial == null && kmFinal != null) {
+            throw new IllegalArgumentException("Escribe el km inicial: el km final solo va junto con el inicial");
         }
-        if (kmInicial != null && kmFinal < kmInicial) {
+        if (kmInicial != null && kmFinal != null && kmFinal < kmInicial) {
             throw new IllegalArgumentException("El km final (" + formatoKm(kmFinal) + ") no puede ser menor que el km inicial (" + formatoKm(kmInicial) + ")");
         }
 
         String mesLiquidacion = mesDeLiquidacion(dto);
+
+        // Cupones: deben entenderse como codigos de vale ("AB25 al AB29", "DEL # AB 25 AL AB 29"); si no, se avisa en vez de guardarlos
+        if (dto.getCupones() != null && !dto.getCupones().isBlank()) {
+            try {
+                ValeControlService.expandirCodigos(dto.getCupones());
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("Cupones: " + e.getMessage());
+            }
+        }
 
         BigDecimal esperado = dto.getGalones().multiply(dto.getPrecioGalon())
                 .add(dto.getFovial()).add(dto.getCotrans());
@@ -264,6 +303,7 @@ public class FacturaCombustibleService {
             Date desde = Date.from(f.getFechaEmision().minusDays(1).atStartOfDay(zona).toInstant());
             Date hasta = Date.from(f.getFechaEmision().plusDays(2).atStartOfDay(zona).toInstant());
             Double suma = combustibleRepo.sumaCargasEntre(v.getIdVehiculo(), desde, hasta);
+            d.setSinCargas(suma == null || suma <= 0);   // ninguna carga registrada con la que comparar
             BigDecimal sumaCargas = BigDecimal.valueOf(suma == null ? 0.0 : suma).setScale(2, RoundingMode.HALF_UP);
             BigDecimal diferencia = f.getTotal().subtract(sumaCargas);
             d.setSumaCargas(sumaCargas);

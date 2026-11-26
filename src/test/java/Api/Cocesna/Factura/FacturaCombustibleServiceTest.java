@@ -18,11 +18,13 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class FacturaCombustibleServiceTest {
@@ -158,14 +160,97 @@ class FacturaCombustibleServiceTest {
     }
 
     @Test
-    @DisplayName("El km inicial y el final van juntos")
-    void rechazaKmIncompleto() {
-        FacturaCombustibleDTO d = factura18154();
-        d.setKmInicial(100.0);
-        assertThrows(IllegalArgumentException.class, () -> service.crear(d, "x@x.com"));
+    @DisplayName("El km final solo va con el inicial; el inicial puede ir solo")
+    void rechazaKmFinalSinInicial() {
         FacturaCombustibleDTO e = factura18154();
         e.setKmFinal(100.0);
         assertThrows(IllegalArgumentException.class, () -> service.crear(e, "x@x.com"));
+        FacturaCombustibleDTO d = factura18154();
+        d.setKmInicial(100.0);
+        FacturaCombustibleDTO guardada = service.crear(d, "x@x.com");
+        assertEquals(100.0, guardada.getKmInicial());
+        assertNull(guardada.getKmFinal());
+        assertNull(guardada.getKmRecorridos());
+    }
+
+    private FacturaCombustibleEntity facturaConKm(int id, String dia, Double ini, Double fin) {
+        FacturaCombustibleEntity f = new FacturaCombustibleEntity();
+        f.setIdFactura(id);
+        f.setNumeroFactura("F" + id);
+        f.setFechaEmision(LocalDate.parse(dia));
+        VehiculoEntity v = new VehiculoEntity();
+        v.setIdVehiculo(7);
+        v.setPlaca("MI-2150");
+        f.setVehiculo(v);
+        f.setKmInicial(ini);
+        f.setKmFinal(fin);
+        f.setGalones(new BigDecimal("1"));
+        f.setTotal(new BigDecimal("1"));
+        return f;
+    }
+
+    @Test
+    @DisplayName("Al registrar la siguiente factura, el km final de la anterior se completa con el km inicial de la nueva")
+    void completaKmFinalDeLaAnterior() {
+        FacturaCombustibleEntity anterior = facturaConKm(1, "2026-09-29", 101946.0, null);
+        when(repo.filtrar(eq(7), any(), any())).thenReturn(List.of(anterior));
+        FacturaCombustibleDTO nueva = factura18154();
+        nueva.setFechaEmision(LocalDate.of(2026, 10, 27));
+        nueva.setKmInicial(102344.0);
+        service.crear(nueva, "x@x.com");
+        assertEquals(102344.0, anterior.getKmFinal());
+        verify(repo).save(anterior);
+    }
+
+    @Test
+    @DisplayName("No se pisa un km final escrito a mano, ni se completa con un km menor")
+    void noPisaKmFinal() {
+        FacturaCombustibleEntity conFinal = facturaConKm(1, "2026-09-29", 101946.0, 102000.0);
+        FacturaCombustibleEntity mayor = facturaConKm(2, "2026-09-30", 200000.0, null);   // km inicial mayor que el de la nueva
+        when(repo.filtrar(eq(7), any(), any())).thenReturn(List.of(conFinal));
+        FacturaCombustibleDTO nueva = factura18154();
+        nueva.setFechaEmision(LocalDate.of(2026, 10, 27));
+        nueva.setKmInicial(102344.0);
+        service.crear(nueva, "x@x.com");
+        assertEquals(102000.0, conFinal.getKmFinal());
+        when(repo.filtrar(eq(7), any(), any())).thenReturn(List.of(mayor));
+        service.crear(nueva, "x@x.com");
+        assertNull(mayor.getKmFinal());
+    }
+
+    @Test
+    @DisplayName("Una factura anterior registrada despues toma su km final de la siguiente que ya existe")
+    void tomaKmFinalDeLaSiguiente() {
+        FacturaCombustibleEntity siguiente = facturaConKm(9, "2026-10-27", 102344.0, null);
+        when(repo.filtrar(eq(7), any(), any())).thenReturn(List.of(siguiente));
+        FacturaCombustibleDTO anterior = factura18154();   // 28/09
+        anterior.setKmInicial(101946.0);
+        FacturaCombustibleDTO guardada = service.crear(anterior, "x@x.com");
+        assertEquals(102344.0, guardada.getKmFinal());
+        assertEquals(398.0, guardada.getKmRecorridos());
+    }
+
+    @Test
+    @DisplayName("Los cupones se guardan si se entienden y dan error si no")
+    void validaCupones() {
+        FacturaCombustibleDTO d = factura18154();
+        d.setCupones("DEL # AB 25 AL AB 29");
+        assertEquals("DEL # AB 25 AL AB 29", service.crear(d, "x@x.com").getCupones());
+        FacturaCombustibleDTO malo = factura18154();
+        malo.setCupones("DEL");
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.crear(malo, "x@x.com"));
+        assertTrue(e.getMessage().startsWith("Cupones"));
+    }
+
+    @Test
+    @DisplayName("Sin ninguna carga registrada, la factura lo dice en vez de marcar una diferencia")
+    void sinCargas() {
+        when(combustibleRepo.sumaCargasEntre(anyInt(), any(), any())).thenReturn(0.0);
+        FacturaCombustibleDTO guardada = service.crear(factura18154(), "x@x.com");
+        assertTrue(guardada.getSinCargas());
+        assertFalse(guardada.getCoincideConCargas());
+        when(combustibleRepo.sumaCargasEntre(anyInt(), any(), any())).thenReturn(45.0);
+        assertFalse(service.crear(factura18154(), "x@x.com").getSinCargas());
     }
 
     @Test
@@ -289,14 +374,18 @@ class FacturaCombustibleServiceTest {
     }
 
     @Test
-    @DisplayName("Sugiere como km inicial el km final de la ultima factura de la placa")
+    @DisplayName("Sugiere como km inicial el km final de la ultima factura de la placa (o avisa que aun no lo tiene)")
     void ultimoKm() {
         FacturaCombustibleEntity anterior = new FacturaCombustibleEntity();
+        anterior.setKmInicial(98500.0);
         anterior.setKmFinal(98812.5);
         anterior.setNumeroFactura("18100");
         anterior.setFechaEmision(LocalDate.of(2026, 9, 20));
-        when(repo.findFirstByVehiculo_IdVehiculoAndKmFinalIsNotNullOrderByFechaEmisionDescIdFacturaDesc(7)).thenReturn(Optional.of(anterior));
+        when(repo.findFirstByVehiculo_IdVehiculoAndKmInicialIsNotNullOrderByFechaEmisionDescIdFacturaDesc(7)).thenReturn(Optional.of(anterior));
         assertEquals(98812.5, service.ultimoKm(7).getKmFinal());
+        anterior.setKmFinal(null);
+        assertNull(service.ultimoKm(7).getKmFinal());
+        assertEquals(98500.0, service.ultimoKm(7).getKmInicial());
         assertNull(service.ultimoKm(8));
     }
 

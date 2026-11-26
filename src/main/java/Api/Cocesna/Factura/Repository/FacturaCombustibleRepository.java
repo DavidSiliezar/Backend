@@ -27,6 +27,6 @@ public interface FacturaCombustibleRepository extends JpaRepository<FacturaCombu
 
     Optional<FacturaCombustibleEntity> findByNumeroFacturaIgnoreCase(String numeroFactura);
 
-    /** Factura mas reciente de la placa que tenga kilometraje final (para sugerir el km inicial de la siguiente). */
-    Optional<FacturaCombustibleEntity> findFirstByVehiculo_IdVehiculoAndKmFinalIsNotNullOrderByFechaEmisionDescIdFacturaDesc(Integer idVehiculo);
+    /** Factura mas reciente de la placa que tenga km inicial (para sugerir el km inicial de la siguiente). */
+    Optional<FacturaCombustibleEntity> findFirstByVehiculo_IdVehiculoAndKmInicialIsNotNullOrderByFechaEmisionDescIdFacturaDesc(Integer idVehiculo);
 }

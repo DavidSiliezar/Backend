@@ -95,6 +95,27 @@ class ValeControlServiceTest {
     }
 
     @Test
+    @DisplayName("Entiende los cupones como los imprime Puma: DEL # AB 25 AL AB 29")
+    void cuponesDePuma() {
+        List<String> esperado = List.of("AB25", "AB26", "AB27", "AB28", "AB29");
+        assertEquals(esperado, ValeControlService.expandirCodigos("DEL # AB 25 AL AB 29"));
+        assertEquals(esperado, ValeControlService.expandirCodigos("del # ab 25 al ab 29"));
+        assertEquals(esperado, ValeControlService.expandirCodigos("DEL AB25 AL AB29"));
+        assertEquals(esperado, ValeControlService.expandirCodigos("AB 25 AL 29"));
+        assertEquals(esperado, ValeControlService.expandirCodigos("AB25 AL AB29"));
+        assertEquals(List.of("AB25", "AB26", "CD7"), ValeControlService.expandirCodigos("DEL # AB 25 AL AB 26, CD 7"));
+        assertEquals(List.of("AB25"), ValeControlService.expandirCodigos("AB 25"));
+    }
+
+    @Test
+    @DisplayName("Si el texto no se entiende da error y nunca crea vales llamados DEL o AL")
+    void cuponesNoEntendidosDanError() {
+        for (String malo : List.of("DEL", "AL", "AB25 AL", "AL AB29", "DEL # AL", "AB25 AL CD29", "AB", "hola mundo", "AB25 AL AL AB29")) {
+            assertThrows(IllegalArgumentException.class, () -> ValeControlService.expandirCodigos(malo), malo);
+        }
+    }
+
+    @Test
     @DisplayName("Un texto vacio no da codigos")
     void textoVacio() {
         assertTrue(ValeControlService.expandirCodigos("  ").isEmpty());
