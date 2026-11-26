@@ -25,7 +25,7 @@ public class FacturaCombustibleEntity {
     @Column(name = "ID_FACTURA")
     private Integer idFactura;
 
-    @Column(name = "NUMERO_FACTURA", nullable = false, length = 30)
+    @Column(name = "NUMERO_FACTURA", nullable = false, length = 50)
     private String numeroFactura;
 
     @Column(name = "FECHA_EMISION", nullable = false)

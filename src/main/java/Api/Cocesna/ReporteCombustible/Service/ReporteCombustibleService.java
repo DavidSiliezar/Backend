@@ -172,7 +172,27 @@ public class ReporteCombustibleService {
     }
 
     /** Periodo de un llenado con km de factura y el mes en que se liquida. */
-    public record Ventana(LocalDate desde, LocalDate fin, YearMonth mes) {}
+    public record Ventana(LocalDate desde, LocalDate fin, YearMonth mes, Double kmInicio, Double kmFinal) {
+        public Ventana(LocalDate desde, LocalDate fin, YearMonth mes) { this(desde, fin, mes, null, null); }
+    }
+
+    /** Dias maximos entre la factura y el viaje para reconocerlo por kilometraje (frena un km mal digitado en la factura). */
+    private static final long DIAS_POR_KM = 60;
+
+    /**
+     * Mes en que se liquida un viaje. Primero por kilometraje: si el odometro de salida esta dentro de los km de una factura
+     * (desde su km inicial hasta antes del final), es de esa factura sin importar la fecha (en las hojas de control el viaje
+     * con el km inicial puede estar anotado un dia antes de la factura). Si ninguna lo cubre, se decide por fechas.
+     */
+    public static YearMonth mesDelViaje(LocalDate dia, Integer kmSalida, List<Ventana> ventanas) {
+        if (kmSalida != null && ventanas != null) {
+            for (Ventana v : ventanas) {
+                if (v.kmInicio() != null && v.kmFinal() != null && kmSalida >= v.kmInicio() && kmSalida < v.kmFinal()
+                        && Math.abs(ChronoUnit.DAYS.between(v.fin(), dia)) <= DIAS_POR_KM) return v.mes();
+            }
+        }
+        return mesDelViaje(dia, ventanas);
+    }
 
     /**
      * Mes en que se liquida un viaje. Si el viaje cae dentro del periodo de un llenado con km de factura (entre la factura
@@ -200,7 +220,7 @@ public class ReporteCombustibleService {
     private Map<Integer, List<Ventana>> ventanasPorVehiculo(Datos datos, LocalDate hoy, YearMonth mes) {
         Map<Integer, List<Ventana>> ventanas = new HashMap<>();
         datos.facturasPorVehiculo().forEach((id, facturas) -> ventanas.put(id, llenados(facturas, datos, hoy, mes.atEndOfMonth()).stream()
-                .filter(Llenado::deFactura).map(l -> new Ventana(l.desde(), l.fin(), l.mes())).collect(Collectors.toList())));
+                .filter(Llenado::deFactura).map(l -> new Ventana(l.desde(), l.fin(), l.mes(), l.kmInicio(), l.kmFinal())).collect(Collectors.toList())));
         return ventanas;
     }
 
@@ -377,7 +397,7 @@ public class ReporteCombustibleService {
                 for (UsoVehiculoEntity u : usos) {
                     LocalDate ds = dia(u.getFechaSalida());
                     // misma regla que la hoja de sitios: el mes lo da mesDelViaje con las ventanas de los llenados
-                    if (ds == null || u.getKmLlegada() == null || !mesDelViaje(ds, ventanas.get(id)).equals(mes)) continue;
+                    if (ds == null || u.getKmLlegada() == null || !mesDelViaje(ds, u.getKmSalida(), ventanas.get(id)).equals(mes)) continue;
                     kmSalidas += Math.max(0, u.getKmLlegada() - u.getKmSalida());
                 }
             }
@@ -401,7 +421,7 @@ public class ReporteCombustibleService {
         for (UsoVehiculoEntity u : usoRepo.findAllByOrderByFechaSalidaDesc()) {
             LocalDate ds = dia(u.getFechaSalida());
             if (ds == null || u.getVehiculo() == null) continue;
-            if (!mesDelViaje(ds, ventanas.get(u.getVehiculo().getIdVehiculo())).equals(mes)) continue;
+            if (!mesDelViaje(ds, u.getKmSalida(), ventanas.get(u.getVehiculo().getIdVehiculo())).equals(mes)) continue;
             porVehiculo.computeIfAbsent(u.getVehiculo().getIdVehiculo(), k -> new ArrayList<>()).add(u);
         }
         List<FilaNiveles> res = new ArrayList<>();
@@ -476,7 +496,7 @@ public class ReporteCombustibleService {
         for (UsoVehiculoEntity u : usos) {
             LocalDate ds = dia(u.getFechaSalida());
             if (ds == null || u.getKmLlegada() == null || u.getSitio() == null) continue;
-            if (!mesDelViaje(ds, ventanas.get(u.getVehiculo().getIdVehiculo())).equals(mes)) continue;
+            if (!mesDelViaje(ds, u.getKmSalida(), ventanas.get(u.getVehiculo().getIdVehiculo())).equals(mes)) continue;
             double km = Math.max(0, u.getKmLlegada() - u.getKmSalida());
             Integer idV = u.getVehiculo().getIdVehiculo();
             Double rend = u.getVehiculo().getRendimientoManual() != null ? u.getVehiculo().getRendimientoManual()

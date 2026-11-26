@@ -17,7 +17,7 @@ public class FacturaCombustibleDTO {
     private Integer idFactura;
 
     @NotBlank(message = "El numero de factura es obligatorio")
-    @Size(max = 30, message = "El numero de factura no puede superar 30 caracteres")
+    @Size(max = 50, message = "El numero de factura no puede superar 50 caracteres")
     private String numeroFactura;
 
     @NotNull(message = "La fecha de emision es obligatoria")

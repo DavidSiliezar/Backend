@@ -417,4 +417,17 @@ class ReporteCombustibleServiceTest {
         assertEquals(oct, ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 9, 30), unaSola));
         assertEquals(YearMonth.of(2026, 9), ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 9, 27), unaSola));
     }
+
+    @Test
+    @DisplayName("Un viaje cuyo km de salida esta en la factura es de esa factura aunque este fechado antes")
+    void viajePorKilometraje() {
+        var nov = YearMonth.of(2026, 11);
+        var ventanas = List.of(new ReporteCombustibleService.Ventana(LocalDate.of(2026, 10, 27), LocalDate.of(2026, 10, 27), nov, 102344.0, 102755.0));
+        assertEquals(nov, ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 10, 26), 102344, ventanas));
+        assertEquals(nov, ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 11, 13), 102754, ventanas));
+        // km anterior al inicial: sigue la regla por fecha
+        assertEquals(YearMonth.of(2026, 10), ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 10, 25), 102286, ventanas));
+        // fuera de los 60 dias el kilometraje no manda
+        assertEquals(YearMonth.of(2026, 7), ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 7, 1), 102400, ventanas));
+    }
 }
