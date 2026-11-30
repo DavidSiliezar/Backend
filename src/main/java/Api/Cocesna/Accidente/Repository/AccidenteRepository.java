@@ -29,6 +29,11 @@ public interface AccidenteRepository extends JpaRepository<AccidenteEntity, Inte
     @Query("DELETE FROM AccidenteEntity a WHERE a.usuario.idUsuario = :idUsuario")
     void deleteByUsuarioId(@Param("idUsuario") Integer idUsuario);
 
+    /** Incidentes reportados por un usuario, del más reciente al más antiguo (app del técnico). */
+    @EntityGraph(attributePaths = {"vehiculo", "usuario"})
+    @Query("SELECT a FROM AccidenteEntity a WHERE LOWER(a.usuario.correo) = LOWER(:correo) ORDER BY a.fechaaccidente DESC, a.idAccidente DESC")
+    java.util.List<AccidenteEntity> findPropios(@Param("correo") String correo);
+
     boolean existsByPoliza(String poliza);
     Optional<AccidenteEntity> findByPoliza(String poliza);
 }

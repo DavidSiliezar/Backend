@@ -18,7 +18,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import Api.Cocesna.Exception.NegocioException;
+
 import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
@@ -31,20 +38,62 @@ public class PasswordResetService {
 
     private static final int MAX_INTENTOS = 5;
     private static final int EXPIRACION_MINUTOS = 15;
+    /** Tiempo mínimo entre un código y el siguiente para el mismo correo. */
+    public static final Duration ESPERA_ENTRE_CODIGOS = Duration.ofSeconds(60);
+    /** Máximo de códigos por correo en una hora (ventana móvil: pedir otro código no reinicia la cuenta). */
+    public static final int MAX_CODIGOS_POR_HORA = 5;
+    /** Respuesta única, exista o no el correo, para no revelar qué correos están registrados. */
+    public static final String MENSAJE_SOLICITUD = "Si el correo está registrado, te enviamos un código de verificación. Revisa tu bandeja de entrada y la carpeta de spam.";
 
     private final Map<String, OtpEntry> otpStorage = new ConcurrentHashMap<>();
+    private final Map<String, Deque<Instant>> solicitudes = new ConcurrentHashMap<>();
+    private final Clock reloj;
 
     private final UsuarioRepository usuarioRepo;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
     private final SecureRandom secureRandom = new SecureRandom();
 
+    @org.springframework.beans.factory.annotation.Autowired
     public PasswordResetService(UsuarioRepository usuarioRepo,
                                 PasswordEncoder passwordEncoder,
                                 EmailService emailService) {
+        this(usuarioRepo, passwordEncoder, emailService, Clock.systemUTC());
+    }
+
+    public PasswordResetService(UsuarioRepository usuarioRepo,
+                                PasswordEncoder passwordEncoder,
+                                EmailService emailService,
+                                Clock reloj) {
         this.usuarioRepo = usuarioRepo;
         this.passwordEncoder = passwordEncoder;
         this.emailService = emailService;
+        this.reloj = reloj;
+    }
+
+    /**
+     * Aplica los límites de solicitudes al correo (exista o no, para responder igual).
+     * Lanza NegocioException con un mensaje claro si hay que esperar.
+     */
+    private void controlarFrecuencia(String correo) {
+        Instant ahora = reloj.instant();
+        Deque<Instant> historial = solicitudes.computeIfAbsent(correo, k -> new ArrayDeque<>());
+        synchronized (historial) {
+            while (!historial.isEmpty() && !historial.peekFirst().isAfter(ahora.minus(Duration.ofHours(1)))) {
+                historial.pollFirst();
+            }
+            if (!historial.isEmpty()) {
+                long segundos = Duration.between(ahora, historial.peekLast().plus(ESPERA_ENTRE_CODIGOS)).getSeconds();
+                if (segundos > 0) {
+                    throw new NegocioException("Espera " + segundos + " segundos antes de pedir otro código.");
+                }
+            }
+            if (historial.size() >= MAX_CODIGOS_POR_HORA) {
+                long minutos = Math.max(1, (Duration.between(ahora, historial.peekFirst().plus(Duration.ofHours(1))).getSeconds() + 59) / 60);
+                throw new NegocioException("Has pedido demasiados códigos. Intenta de nuevo en " + minutos + (minutos == 1 ? " minuto." : " minutos."));
+            }
+            historial.addLast(ahora);
+        }
     }
 
     @Transactional
@@ -54,14 +103,17 @@ public class PasswordResetService {
         }
 
         String correo = dto.getCorreo().trim().toLowerCase();
+        controlarFrecuencia(correo);
+
         Optional<UsuarioEntity> usuarioOpt = usuarioRepo.findByCorreo(correo);
         if (usuarioOpt.isEmpty()) {
             usuarioOpt = usuarioRepo.findByCorreoIgnoreCase(correo);
         }
 
         if (usuarioOpt.isEmpty()) {
-            log.warn("Solicitud de recuperación para correo no registrado: {}", correo);
-            throw new ResourceNotFoundException("El correo electrónico ingresado no está registrado en el sistema.");
+            // Misma respuesta que si existiera: no se revela qué correos están registrados.
+            log.warn("Solicitud de recuperación para un correo no registrado");
+            return new ApiResponse<>(true, MENSAJE_SOLICITUD, null);
         }
 
         UsuarioEntity usuario = usuarioOpt.get();
@@ -75,10 +127,15 @@ public class PasswordResetService {
         );
         otpStorage.put(correo, otp);
 
-        emailService.enviarCodigoRecuperacion(usuario.getCorreo(), codigo, usuario.getNombre());
-        log.info("Código de recuperación generado y enviado para el usuario {}", correo);
+        try {
+            emailService.enviarCodigoRecuperacion(usuario.getCorreo(), codigo, usuario.getNombre());
+            log.info("Código de recuperación generado y enviado para el usuario {}", usuario.getIdUsuario());
+        } catch (RuntimeException e) {
+            // Si el correo falla se registra, pero se responde igual para no revelar que el correo existe.
+            log.error("No se pudo enviar el código de recuperación al usuario {}", usuario.getIdUsuario(), e);
+        }
 
-        return new ApiResponse<>(true, "Hemos enviado un código de verificación a tu correo electrónico.", null);
+        return new ApiResponse<>(true, MENSAJE_SOLICITUD, null);
     }
 
     public ApiResponse<Boolean> verificarCodigo(@Valid VerifyResetCodeDTO dto) {

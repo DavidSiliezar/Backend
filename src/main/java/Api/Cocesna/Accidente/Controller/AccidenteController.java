@@ -56,6 +56,12 @@ public class AccidenteController {
     }
 
     @PreAuthorize("isAuthenticated()")
+    @GetMapping("/propios")
+    public ResponseEntity<ApiResponse<java.util.List<AccidenteDTO>>> propios(org.springframework.security.core.Authentication authentication) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "Proceso completado", service.listarPropios(authentication.getName())));
+    }
+
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<AccidenteDTO>> obtenerPorId(@PathVariable Integer id) {
         AccidenteDTO dto = service.buscarPorId(id);

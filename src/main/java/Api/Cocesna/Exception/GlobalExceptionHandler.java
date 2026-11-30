@@ -13,6 +13,8 @@ import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 
@@ -66,9 +68,26 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResponse<Object>> handleIllegalArgumentException(IllegalArgumentException ex) {
-        log.error("Argumento inválido: ", ex);
+        // Los mensajes de negocio de la aplicación se muestran; los de librerías (texto técnico) no.
+        if (!esDeLaAplicacion(ex)) {
+            log.error("Argumento inválido (librería): ", ex);
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ApiResponse<>(false, "Datos incorrectos. Revisa la información enviada.", null));
+        }
+        log.warn("Argumento inválido: {}", ex.getMessage());
         ApiResponse<Object> response = new ApiResponse<>(false, "Datos incorrectos: " + ex.getMessage(), null);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+    }
+
+    @ExceptionHandler(NegocioException.class)
+    public ResponseEntity<ApiResponse<Object>> handleNegocioException(NegocioException ex) {
+        log.error("Error de negocio: ", ex);
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiResponse<>(false, ex.getMessage(), null));
+    }
+
+    @ExceptionHandler({MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class})
+    public ResponseEntity<ApiResponse<Object>> handleParametroIncorrecto(Exception ex) {
+        log.warn("Parámetro incorrecto: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ApiResponse<>(false, "Falta un parámetro o tiene un formato incorrecto.", null));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -131,17 +150,29 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
     }
 
+    /** Mensaje para lo inesperado: el detalle (clase, texto, traza) queda solo en el registro. */
+    static final String MENSAJE_GENERICO = "Ocurrió un error inesperado. Intenta de nuevo y, si continúa, avisa al administrador.";
+
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ApiResponse<Object>> handleRuntimeException(RuntimeException ex) {
-        log.error("Error de negocio: ", ex);
-        ApiResponse<Object> response = new ApiResponse<>(false, ex.getMessage(), null);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        // IllegalStateException lanzada por el propio código (p. ej. vales) lleva un mensaje pensado para el usuario.
+        if (ex instanceof IllegalStateException && esDeLaAplicacion(ex)) {
+            log.error("Error de negocio: ", ex);
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiResponse<>(false, ex.getMessage(), null));
+        }
+        log.error("Error inesperado: ", ex);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new ApiResponse<>(false, MENSAJE_GENERICO, null));
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleAllExceptions(Exception ex) {
         log.error("Excepción no controlada: ", ex);
-        ApiResponse<Object> response = new ApiResponse<>(false, "Ocurrió un error interno en el servidor: " + ex.getMessage(), null);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new ApiResponse<>(false, MENSAJE_GENERICO, null));
+    }
+
+    /** true si la excepción se creó en el código de la aplicación (paquete Api.Cocesna) y no en una librería. */
+    static boolean esDeLaAplicacion(Throwable ex) {
+        StackTraceElement[] traza = ex.getStackTrace();
+        return traza != null && traza.length > 0 && traza[0].getClassName().startsWith("Api.Cocesna.");
     }
 }

@@ -3,6 +3,7 @@ package Api.Cocesna.Gps;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -13,8 +14,10 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/** Solo administradores o usuarios con el permiso "gps" (ver PermisosGps). */
 @RestController
 @RequestMapping("/api/gps")
+@PreAuthorize("@permisosGps.puede(authentication)")
 public class GpsController {
 
     private final GpsClient cliente;

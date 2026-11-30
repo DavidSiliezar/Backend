@@ -6,6 +6,7 @@ import Api.Cocesna.Factura.Repository.FacturaCombustibleRepository;
 import Api.Cocesna.Notificacion.Service.NotificacionService;
 import Api.Cocesna.ReporteCombustible.DTO.LiquidacionDTO.*;
 import Api.Cocesna.ReporteCombustible.DTO.ReporteCombustibleDTO.FilaSitio;
+import Api.Cocesna.ReporteCombustible.DTO.ReporteCombustibleDTO.Plantas;
 import Api.Cocesna.ReporteCombustible.DTO.ReporteCombustibleDTO.Sitios;
 import Api.Cocesna.ReporteCombustible.DTO.ReporteCombustibleDTO.SitioReporte;
 import Api.Cocesna.ReporteCombustible.Entity.AjusteLiquidacionEntity;
@@ -91,6 +92,16 @@ public class LiquidacionService {
     private static double r4(double v) { return Math.round(v * 10000.0) / 10000.0; }
 
     public Cuadre cuadre(YearMonth mes, Double objetivoManual) {
+        // Puro, ajustado y plantas usan una sola carga de la historia (antes eran cuatro).
+        boolean carga = reportes.abrirCargaCompartida();
+        try {
+            return cuadreConDatos(mes, objetivoManual);
+        } finally {
+            reportes.cerrarCargaCompartida(carga);
+        }
+    }
+
+    private Cuadre cuadreConDatos(YearMonth mes, Double objetivoManual) {
         Sitios puro = reportes.sitios(mes, false);
         Sitios ajustado = reportes.sitios(mes, true);
         Map<String, Acum> base = acumular(puro), adj = acumular(ajustado);
@@ -100,7 +111,8 @@ public class LiquidacionService {
                 .collect(Collectors.toMap(a -> a.getVehiculo().getIdVehiculo(), a -> a, (a, b) -> b));
 
         double totalVehiculos = adj.values().stream().mapToDouble(x -> x.valor).sum();
-        double totalPlantas = reportes.plantas(mes).total() == null ? 0 : reportes.plantas(mes).total();
+        Plantas plantasDelMes = reportes.plantas(mes);
+        double totalPlantas = plantasDelMes == null || plantasDelMes.total() == null ? 0 : plantasDelMes.total();
         double total = totalVehiculos + totalPlantas;
 
         double valesUsados = 0;
