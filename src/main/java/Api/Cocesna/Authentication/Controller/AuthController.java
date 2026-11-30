@@ -99,6 +99,11 @@ public class AuthController {
             response.addHeader("Access-Control-Expose-Headers", "Set-Cookie");
 
             return ResponseEntity.ok(new ApiResponse<>(true, "Inicio de sesion exitoso", responseDTO));
+        } catch (Api.Cocesna.Authentication.Service.LimiteIntentosLogin.LoginBloqueadoException e) {
+            // 401 (no 429) para que la web y la app muestren el mensaje sin reintentar la petición.
+            return ResponseEntity.status(401)
+                    .header("Retry-After", String.valueOf(e.getMinutosRestantes() * 60))
+                    .body(new ApiResponse<>(false, e.getMessage(), null));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(401).body(new ApiResponse<>(false, e.getMessage(), null));
         }
@@ -247,20 +252,18 @@ public class AuthController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Primer usuario administrador registrado exitosamente", responseDTO));
     }
 
+    /**
+     * IP del cliente. Heroku agrega la IP real al FINAL de X-Forwarded-For; los valores anteriores los puede
+     * escribir quien hace la petición, por eso se toma el último (si no, el límite por IP se podría saltar).
+     */
     private String extraerIpCliente(HttpServletRequest request) {
         if (request == null) return "Desconocida";
         String ip = request.getHeader("X-Forwarded-For");
-        if (ip == null || ip.isBlank() || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getHeader("Proxy-Client-IP");
-        }
-        if (ip == null || ip.isBlank() || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getHeader("WL-Proxy-Client-IP");
-        }
-        if (ip == null || ip.isBlank() || "unknown".equalsIgnoreCase(ip)) {
+        if (ip != null && !ip.isBlank() && !"unknown".equalsIgnoreCase(ip.trim())) {
+            String[] partes = ip.split(",");
+            ip = partes[partes.length - 1].trim();
+        } else {
             ip = request.getRemoteAddr();
-        }
-        if (ip != null && ip.contains(",")) {
-            ip = ip.split(",")[0].trim();
         }
         return (ip != null && !ip.isBlank()) ? ip : "Desconocida";
     }

@@ -110,7 +110,7 @@ class ReporteCombustibleServiceTest {
         UsoVehiculoRepository usoRepo = mock(UsoVehiculoRepository.class);
         when(facturaRepo.filtrar(any(), any(), any())).thenReturn(facturas);
         when(combustibleRepo.conOdometro()).thenReturn(cargas);
-        when(usoRepo.findAllByOrderByFechaSalidaDesc()).thenReturn(usos);
+        when(usoRepo.paraReportes()).thenReturn(usos);
         AjusteLiquidacionRepository ajusteRepo = mock(AjusteLiquidacionRepository.class);
         when(ajusteRepo.findByMesOrderByIdAjusteAsc(any())).thenAnswer(inv -> ajustes);
         service = new ReporteCombustibleService(facturaRepo, combustibleRepo, usoRepo, ajusteRepo, 10, "1330000004");

@@ -331,7 +331,7 @@ public class UsoVehiculoService {
             return cloudinary.uploadBytes(bytes, CARPETA_FIRMAS);
         } catch (IOException e) {
             log.error("No se pudo subir la firma", e);
-            throw new IllegalStateException("No se pudo guardar la firma. Intenta de nuevo.");
+            throw new Api.Cocesna.Exception.NegocioException("No se pudo guardar la firma. Intenta de nuevo.", e);
         }
     }
 

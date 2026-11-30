@@ -14,8 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 @Transactional(readOnly = true)
@@ -25,18 +23,22 @@ public class AuthService {
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
-    private final Map<String, Integer> intentosFallidos = new ConcurrentHashMap<>();
+    private final LimiteIntentosLogin limite;
+    /** Hash de relleno para que un correo inexistente tarde lo mismo que uno real (no revela si el correo existe). */
+    private volatile String hashDeRelleno;
 
     public AuthService(UsuarioRepository usuarioRepo, PasswordEncoder passwordEncoder, JwtService jwtService) {
-        this(usuarioRepo, passwordEncoder, jwtService, null);
+        this(usuarioRepo, passwordEncoder, jwtService, null, new LimiteIntentosLogin());
     }
 
     @Autowired
-    public AuthService(UsuarioRepository usuarioRepo, PasswordEncoder passwordEncoder, JwtService jwtService, @Autowired(required = false) EmailService emailService) {
+    public AuthService(UsuarioRepository usuarioRepo, PasswordEncoder passwordEncoder, JwtService jwtService,
+                       @Autowired(required = false) EmailService emailService, LimiteIntentosLogin limite) {
         this.usuarioRepo = usuarioRepo;
         this.jwtService = jwtService;
         this.passwordEncoder = passwordEncoder;
         this.emailService = emailService;
+        this.limite = limite != null ? limite : new LimiteIntentosLogin();
     }
 
     public AuthResponseDTO login(@Valid LoginDTO loginDTO) {
@@ -50,21 +52,29 @@ public class AuthService {
 
         String correo = (loginDTO.getCorreo() != null) ? loginDTO.getCorreo().trim().toLowerCase() : "";
 
-        UsuarioEntity usuario = usuarioRepo.findByCorreo(loginDTO.getCorreo())
-                .orElseThrow(() -> new IllegalArgumentException("Credenciales incorrectas"));
+        // Bloqueado (por correo o por IP): se rechaza aunque la contraseña sea correcta.
+        limite.verificar(correo, ip);
 
-        boolean passwordValida = passwordEncoder.matches(loginDTO.getPassword(), usuario.getPasswordhash());
+        UsuarioEntity usuario = usuarioRepo.findByCorreo(loginDTO.getCorreo()).orElse(null);
+        String password = loginDTO.getPassword() != null ? loginDTO.getPassword() : "";
+        boolean passwordValida = usuario != null && usuario.getPasswordhash() != null
+                ? passwordEncoder.matches(password, usuario.getPasswordhash())
+                : compararConRelleno(password);
 
         if (!passwordValida) {
-            int intentos = intentosFallidos.merge(correo, 1, Integer::sum);
-            if (intentos >= 3 && emailService != null) {
+            LimiteIntentosLogin.Fallo fallo = limite.registrarFallo(correo, ip);
+            // El aviso por correo se envía una sola vez: cuando el correo queda bloqueado.
+            if (fallo.bloqueoNuevo() && usuario != null && emailService != null) {
                 String fechaHora = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm a"));
-                emailService.enviarAlertaActividadSospechosa(usuario.getCorreo(), usuario.getNombre() + " " + usuario.getApellido(), ip, intentos, fechaHora);
+                emailService.enviarAlertaActividadSospechosa(usuario.getCorreo(), usuario.getNombre() + " " + usuario.getApellido(), ip, fallo.fallosSeguidos(), fechaHora);
+            }
+            if (fallo.bloqueoNuevo()) {
+                throw new LimiteIntentosLogin.LoginBloqueadoException(LimiteIntentosLogin.BLOQUEO.toMinutes());
             }
             throw new IllegalArgumentException("Credenciales incorrectas");
         }
 
-        intentosFallidos.remove(correo);
+        limite.registrarExito(correo);
 
         if (usuario.getActivo() != null && usuario.getActivo() == 0) {
             throw new IllegalArgumentException("Tu cuenta está desactivada. Contacta al administrador.");
@@ -89,6 +99,16 @@ public class AuthService {
         response.setInterfaces(Api.Cocesna.Usuario.InterfacesWeb.efectivas(response.getNombreRol(), usuario.getInterfaces()));
 
         return response;
+    }
+
+    private boolean compararConRelleno(String password) {
+        try {
+            if (hashDeRelleno == null) hashDeRelleno = passwordEncoder.encode("relleno-" + System.nanoTime());
+            passwordEncoder.matches(password, hashDeRelleno);
+        } catch (RuntimeException ignorada) {
+            // Solo sirve para igualar el tiempo de respuesta.
+        }
+        return false;
     }
 
     public String generateTokenForUser(AuthResponseDTO response, String sessionId) {

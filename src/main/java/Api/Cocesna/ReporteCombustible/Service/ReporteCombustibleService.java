@@ -90,11 +90,49 @@ public class ReporteCombustibleService {
 
     private record Datos(Map<Integer, List<FacturaCombustibleEntity>> facturasPorVehiculo,
                          Map<Integer, List<CombustibleEntity>> cargasPorVehiculo,
-                         Map<Integer, List<UsoVehiculoEntity>> usosPorVehiculo) {}
+                         Map<Integer, List<UsoVehiculoEntity>> usosPorVehiculo,
+                         List<FacturaCombustibleEntity> todasLasFacturas,
+                         List<UsoVehiculoEntity> todosLosUsos) {}
+
+    /**
+     * Datos de la petición en curso. Un reporte (o el cuadre de liquidación) pedía la historia completa varias veces
+     * (sitios + medición, puro + ajustado...). Con esto se carga una sola vez por petición y se reutiliza.
+     */
+    private final ThreadLocal<Datos> datosCompartidos = new ThreadLocal<>();
+
+    /**
+     * Abre una carga compartida para el hilo actual. Devuelve true si la abrió esta llamada (y por tanto debe cerrarla
+     * con {@link #cerrarCargaCompartida(boolean)}); false si ya había una abierta más arriba.
+     */
+    public boolean abrirCargaCompartida() {
+        if (datosCompartidos.get() != null) return false;
+        datosCompartidos.set(leerDatos());
+        return true;
+    }
+
+    public void cerrarCargaCompartida(boolean abiertaAqui) {
+        if (abiertaAqui) datosCompartidos.remove();
+    }
 
     private Datos cargarDatos() {
+        Datos compartidos = datosCompartidos.get();
+        return compartidos != null ? compartidos : leerDatos();
+    }
+
+    /** Ejecuta {@code calculo} con una sola carga de datos (o la que ya esté abierta). */
+    private <T> T conUnaCarga(java.util.function.Supplier<T> calculo) {
+        boolean propia = abrirCargaCompartida();
+        try {
+            return calculo.get();
+        } finally {
+            cerrarCargaCompartida(propia);
+        }
+    }
+
+    private Datos leerDatos() {
+        List<FacturaCombustibleEntity> todas = facturaRepo.filtrar(null, null, null);
         Map<Integer, List<FacturaCombustibleEntity>> f = new LinkedHashMap<>();
-        for (FacturaCombustibleEntity x : facturaRepo.filtrar(null, null, null)) {
+        for (FacturaCombustibleEntity x : todas) {
             if (x.getVehiculo() == null) continue;   // factura de una planta (sitio): no entra en los reportes por vehiculo
             f.computeIfAbsent(x.getVehiculo().getIdVehiculo(), k -> new ArrayList<>()).add(x);
         }
@@ -106,10 +144,11 @@ public class ReporteCombustibleService {
             c.computeIfAbsent(x.getVehiculo().getIdVehiculo(), k -> new ArrayList<>()).add(x);
         }
         Map<Integer, List<UsoVehiculoEntity>> u = new HashMap<>();
-        for (UsoVehiculoEntity x : usoRepo.findAllByOrderByFechaSalidaDesc()) {
+        List<UsoVehiculoEntity> usos = usoRepo.paraReportes();
+        for (UsoVehiculoEntity x : usos) {
             u.computeIfAbsent(x.getVehiculo().getIdVehiculo(), k -> new ArrayList<>()).add(x);
         }
-        return new Datos(f, c, u);
+        return new Datos(f, c, u, todas, usos);
     }
 
     private static LocalDate dia(Date d) {
@@ -241,7 +280,9 @@ public class ReporteCombustibleService {
     public Plantas plantas(YearMonth mes) {
         String clave = mes.toString();
         Map<Integer, List<FacturaCombustibleEntity>> porSitio = new LinkedHashMap<>();
-        for (FacturaCombustibleEntity f : facturaRepo.filtrar(null, null, null)) {
+        Datos compartidos = datosCompartidos.get();
+        List<FacturaCombustibleEntity> todas = compartidos != null ? compartidos.todasLasFacturas() : facturaRepo.filtrar(null, null, null);
+        for (FacturaCombustibleEntity f : todas) {
             if (f.getSitio() == null || !clave.equals(f.getMesLiquidacion())) continue;
             porSitio.computeIfAbsent(f.getSitio().getIdSitio(), k -> new ArrayList<>()).add(f);
         }
@@ -270,7 +311,10 @@ public class ReporteCombustibleService {
     // ------------------------------------------------------------------ medicion
 
     public Medicion medicion(YearMonth mes) {
-        Datos datos = cargarDatos();
+        return conUnaCarga(() -> medicion(mes, cargarDatos()));
+    }
+
+    private Medicion medicion(YearMonth mes, Datos datos) {
         LocalDate hoy = LocalDate.now();
         List<MedicionVehiculo> resultado = new ArrayList<>();
         for (List<FacturaCombustibleEntity> facturas : datos.facturasPorVehiculo().values()) {
@@ -423,8 +467,9 @@ public class ReporteCombustibleService {
     public List<FilaNiveles> niveles(YearMonth mes) {
         Map<Integer, List<UsoVehiculoEntity>> porVehiculo = new TreeMap<>();
         // mismo criterio de mes que el total de "km segun salidas": mesDelViaje con las ventanas de los llenados
-        Map<Integer, List<Ventana>> ventanas = ventanasPorVehiculo(cargarDatos(), LocalDate.now(), mes);
-        for (UsoVehiculoEntity u : usoRepo.findAllByOrderByFechaSalidaDesc()) {
+        Datos datos = cargarDatos();
+        Map<Integer, List<Ventana>> ventanas = ventanasPorVehiculo(datos, LocalDate.now(), mes);
+        for (UsoVehiculoEntity u : datos.todosLosUsos()) {
             LocalDate ds = dia(u.getFechaSalida());
             if (ds == null || u.getVehiculo() == null) continue;
             if (!mesDelViaje(ds, u.getKmSalida(), ventanas.get(u.getVehiculo().getIdVehiculo())).equals(mes)) continue;
@@ -478,7 +523,10 @@ public class ReporteCombustibleService {
      * guardaron para cuadrar la liquidacion; sin ellos sale el calculo "puro" con los datos reales.
      */
     public Sitios sitios(YearMonth mes, boolean conAjustes) {
-        Datos datos = cargarDatos();
+        return conUnaCarga(() -> sitios(mes, conAjustes, cargarDatos()));
+    }
+
+    private Sitios sitios(YearMonth mes, boolean conAjustes, Datos datos) {
         Map<Integer, AjusteLiquidacionEntity> ajustes = new HashMap<>();
         if (conAjustes) {
             for (AjusteLiquidacionEntity a : ajusteRepo.findByMesOrderByIdAjusteAsc(mes.toString())) {
@@ -487,7 +535,7 @@ public class ReporteCombustibleService {
         }
         Set<String> conAjuste = new TreeSet<>();
         Map<Integer, Double> rendimientoMes = new HashMap<>();
-        for (MedicionVehiculo mv : medicion(mes).vehiculos()) {
+        for (MedicionVehiculo mv : medicion(mes, datos).vehiculos()) {
             if (mv.rendimientoUsado() != null) rendimientoMes.put(mv.idVehiculo(), mv.rendimientoUsado());
         }
         List<String> advertencias = new ArrayList<>();

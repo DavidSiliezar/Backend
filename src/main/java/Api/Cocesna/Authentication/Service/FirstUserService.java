@@ -58,7 +58,7 @@ public class FirstUserService {
 
     public ApiResponse<Void> solicitarCodigo(FirstUserSendCodeDTO dto) {
         if (!requierePrimerUsuario()) {
-            throw new IllegalStateException("El sistema ya cuenta con usuarios registrados.");
+            throw new Api.Cocesna.Exception.NegocioException("El sistema ya cuenta con usuarios registrados.");
         }
         if (dto == null || dto.getCorreo() == null || dto.getCorreo().isBlank()) {
             throw new IllegalArgumentException("El correo electronico es obligatorio.");
@@ -87,7 +87,7 @@ public class FirstUserService {
 
     public ApiResponse<Boolean> verificarCodigo(VerifyResetCodeDTO dto) {
         if (!requierePrimerUsuario()) {
-            throw new IllegalStateException("El sistema ya cuenta con usuarios registrados.");
+            throw new Api.Cocesna.Exception.NegocioException("El sistema ya cuenta con usuarios registrados.");
         }
         if (dto == null || dto.getCorreo() == null || dto.getCodigo() == null) {
             throw new IllegalArgumentException("El correo y el codigo son obligatorios.");
@@ -117,7 +117,7 @@ public class FirstUserService {
 
     public ApiResponse<UsuarioEntity> registrarPrimerUsuario(FirstUserRegisterDTO dto) {
         if (!requierePrimerUsuario()) {
-            throw new IllegalStateException("El sistema ya cuenta con usuarios registrados.");
+            throw new Api.Cocesna.Exception.NegocioException("El sistema ya cuenta con usuarios registrados.");
         }
         if (dto == null || dto.getCorreo() == null || dto.getCodigo() == null || dto.getPassword() == null) {
             throw new IllegalArgumentException("Todos los campos obligatorios deben completarse.");

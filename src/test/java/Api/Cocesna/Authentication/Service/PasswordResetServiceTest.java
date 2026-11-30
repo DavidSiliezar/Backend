@@ -73,18 +73,64 @@ class PasswordResetServiceTest {
     }
 
     @Test
-    @DisplayName("Paso 1: Solicitar código con correo no existente lanza ResourceNotFoundException y no envía correo")
+    @DisplayName("Paso 1: Correo no existente responde igual que uno existente y no envía correo")
     void testSolicitarRecuperacionCorreoNoRegistrado() {
         String correoNoExistente = "noexiste@fleetmanager.com";
         when(usuarioRepo.findByCorreo(correoNoExistente)).thenReturn(Optional.empty());
         when(usuarioRepo.findByCorreoIgnoreCase(correoNoExistente)).thenReturn(Optional.empty());
+        when(usuarioRepo.findByCorreo(testCorreo)).thenReturn(Optional.of(mockUsuario));
 
-        ForgotPasswordDTO dto = new ForgotPasswordDTO(correoNoExistente);
-        ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () ->
-                resetService.solicitarRecuperacion(dto));
+        ApiResponse<Void> noExiste = resetService.solicitarRecuperacion(new ForgotPasswordDTO(correoNoExistente));
+        ApiResponse<Void> existe = resetService.solicitarRecuperacion(new ForgotPasswordDTO(testCorreo));
 
-        assertTrue(ex.getMessage().contains("no está registrado"));
-        verify(emailService, never()).enviarCodigoRecuperacion(any(), any(), any());
+        assertEquals(existe.isSuccess(), noExiste.isSuccess());
+        assertEquals(existe.getMessage(), noExiste.getMessage());
+        verify(emailService, times(1)).enviarCodigoRecuperacion(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Si el envío del correo falla, la respuesta sigue siendo la misma")
+    void testFalloDeCorreoNoRevela() {
+        when(usuarioRepo.findByCorreo(testCorreo)).thenReturn(Optional.of(mockUsuario));
+        doThrow(new RuntimeException("SMTP caído")).when(emailService).enviarCodigoRecuperacion(any(), any(), any());
+        assertEquals(PasswordResetService.MENSAJE_SOLICITUD, resetService.solicitarRecuperacion(new ForgotPasswordDTO(testCorreo)).getMessage());
+    }
+
+    @Test
+    @DisplayName("Hay que esperar 60 segundos entre códigos y hay un máximo por hora que no se reinicia al pedir otro")
+    void testLimitesDeSolicitud() {
+        AuthServiceBloqueoTest.RelojDePrueba reloj = new AuthServiceBloqueoTest.RelojDePrueba();
+        PasswordResetService servicio = new PasswordResetService(usuarioRepo, passwordEncoder, emailService, reloj);
+        when(usuarioRepo.findByCorreo(testCorreo)).thenReturn(Optional.of(mockUsuario));
+        ForgotPasswordDTO dto = new ForgotPasswordDTO(testCorreo);
+
+        servicio.solicitarRecuperacion(dto);
+        reloj.avanzar(java.time.Duration.ofSeconds(30));
+        Api.Cocesna.Exception.NegocioException espera = assertThrows(Api.Cocesna.Exception.NegocioException.class, () -> servicio.solicitarRecuperacion(dto));
+        assertTrue(espera.getMessage().contains("30 segundos"));
+
+        for (int i = 2; i <= PasswordResetService.MAX_CODIGOS_POR_HORA; i++) {
+            reloj.avanzar(java.time.Duration.ofSeconds(61));
+            servicio.solicitarRecuperacion(dto);
+        }
+        reloj.avanzar(java.time.Duration.ofSeconds(61));
+        Api.Cocesna.Exception.NegocioException porHora = assertThrows(Api.Cocesna.Exception.NegocioException.class, () -> servicio.solicitarRecuperacion(dto));
+        assertTrue(porHora.getMessage().contains("demasiados códigos"));
+        verify(emailService, times(PasswordResetService.MAX_CODIGOS_POR_HORA)).enviarCodigoRecuperacion(any(), any(), any());
+
+        // Pasada la hora desde el primero, se puede pedir otra vez.
+        reloj.avanzar(java.time.Duration.ofMinutes(60));
+        assertTrue(servicio.solicitarRecuperacion(dto).isSuccess());
+    }
+
+    @Test
+    @DisplayName("El límite también aplica a correos que no existen (no se distingue)")
+    void testLimiteCorreoInexistente() {
+        String otro = "noexiste@fleetmanager.com";
+        when(usuarioRepo.findByCorreo(otro)).thenReturn(Optional.empty());
+        when(usuarioRepo.findByCorreoIgnoreCase(otro)).thenReturn(Optional.empty());
+        resetService.solicitarRecuperacion(new ForgotPasswordDTO(otro));
+        assertThrows(Api.Cocesna.Exception.NegocioException.class, () -> resetService.solicitarRecuperacion(new ForgotPasswordDTO(otro)));
     }
 
     @Test

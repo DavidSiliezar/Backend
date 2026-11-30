@@ -29,6 +29,14 @@ public interface UsoVehiculoRepository extends JpaRepository<UsoVehiculoEntity, 
     @EntityGraph(attributePaths = {"vehiculo", "sitio", "conductores", "conductores.usuario"})
     List<UsoVehiculoEntity> findAllByOrderByFechaSalidaDesc();
 
+    /**
+     * Historial para los reportes de combustible: solo vehiculo y sitio (sin conductores ni sus usuarios, que el
+     * reporte no usa y multiplican las filas). Mismo orden que {@link #findAllByOrderByFechaSalidaDesc()}.
+     */
+    @EntityGraph(attributePaths = {"vehiculo", "sitio"})
+    @org.springframework.data.jpa.repository.Query("SELECT u FROM UsoVehiculoEntity u ORDER BY u.fechaSalida DESC")
+    List<UsoVehiculoEntity> paraReportes();
+
     /** Salidas en las que participo un usuario, mas reciente primero. */
     @EntityGraph(attributePaths = {"vehiculo", "sitio", "conductores", "conductores.usuario"})
     List<UsoVehiculoEntity> findDistinctByConductores_Usuario_IdUsuarioOrderByFechaSalidaDesc(Integer idUsuario);

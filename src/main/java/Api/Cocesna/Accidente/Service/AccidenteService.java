@@ -127,6 +127,11 @@ public class AccidenteService {
         return entidades.map(this::convertirADTO);
     }
 
+    /** Solo los incidentes del usuario que hace la petición (filtrado en la base, no en el teléfono). */
+    public java.util.List<AccidenteDTO> listarPropios(String correo) {
+        return repo.findPropios(correo).stream().map(this::convertirADTO).toList();
+    }
+
     public AccidenteDTO buscarPorId(Integer id) {
         return repo.findById(id)
                 .map(this::convertirADTO)
