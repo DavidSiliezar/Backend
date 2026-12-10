@@ -202,8 +202,8 @@ class ReporteCombustibleServiceTest {
     @Test
     @DisplayName("Sin facturas del mes el cuadre dice SIN_DATOS")
     void cuadreSinDatos() {
-        FilaCuadre c = service.cuadre(YearMonth.of(2026, 12)).stream().filter(f -> f.placa().equals("MI-1510")).findFirst().orElse(null);
-        // en diciembre no hay salidas ni facturas: el vehiculo ni siquiera aparece, o aparece sin datos
+        FilaCuadre c = service.cuadre(YearMonth.now().plusMonths(6)).stream().filter(f -> f.placa().equals("MI-1510")).findFirst().orElse(null);
+        // en un mes futuro no hay salidas ni facturas: el vehiculo ni siquiera aparece, o aparece sin datos
         if (c != null) assertEquals("SIN_DATOS", c.estado());
     }
 
@@ -449,5 +449,89 @@ class ReporteCombustibleServiceTest {
         assertEquals(YearMonth.of(2026, 10), ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 10, 25), 102286, ventanas));
         // fuera de los 60 dias el kilometraje no manda
         assertEquals(YearMonth.of(2026, 7), ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 7, 1), 102400, ventanas));
+    }
+
+    private UsoVehiculoEntity viajeDe(VehiculoEntity v, String dia, int kmSalida, int kmLlegada) {
+        UsoVehiculoEntity u = new UsoVehiculoEntity();
+        u.setVehiculo(v);
+        u.setSitio(aies);
+        u.setKmSalida(kmSalida);
+        u.setKmLlegada(kmLlegada);
+        u.setFechaSalida(fecha(dia));
+        u.setFechaLlegada(fecha(dia));
+        u.setEstado(UsoVehiculoEntity.CERRADO);
+        usos.add(u);
+        return u;
+    }
+
+    private VehiculoEntity vehiculo(int id, String placa) {
+        VehiculoEntity v = new VehiculoEntity();
+        v.setIdVehiculo(id);
+        v.setPlaca(placa);
+        v.setKilometraje(0.0);
+        return v;
+    }
+
+    @Test
+    @DisplayName("Noviembre MI-2150: los viajes desde el km final de la ultima factura cerrada quedan pendientes y se avisan")
+    void viajesDespuesDeLaUltimaFacturaQuedanPendientes() {
+        VehiculoEntity v = vehiculo(8, "MI-2150");
+        facturaKm(51, "N-1", "2026-11-03", "10", 19178, 19484, "2026-11", v);
+        facturaKm(52, "N-2", "2026-11-17", "10", 19484, 19733, "2026-11", v);
+        viajeDe(v, "2026-11-05", 19200, 19400);    // factura N-1
+        viajeDe(v, "2026-11-12", 19500, 19700);    // factura N-2
+        viajeDe(v, "2026-11-20", 19733, 19900);    // pendiente (recarga aun sin factura)
+        viajeDe(v, "2026-11-25", 19900, 20043);    // pendiente
+        YearMonth nov = YearMonth.of(2026, 11);
+        FilaCuadre c = service.cuadre(nov).stream().filter(x -> x.placa().equals("MI-2150")).findFirst().orElseThrow();
+        assertEquals(310.0, c.kmPendientes(), 0.001);
+        assertEquals(400.0, c.kmSalidas(), 0.001);                  // solo los viajes con factura
+        assertEquals(555.0, c.kmCargas(), 0.001);
+        assertNotNull(c.valorPendiente());                          // 310 km / rendimiento x precio
+        // el viaje pendiente no entra en ninguna hoja de sitio
+        double km = service.sitios(nov, false).hojas().stream().flatMap(h -> h.sitios().stream())
+                .flatMap(x -> x.filas().stream()).filter(f -> "MI-2150".equals(f.placa())).mapToDouble(FilaSitio::kmRecorridos).sum();
+        assertEquals(400.0, km, 0.001);
+        // cuando se registre la factura de esa recarga, los viajes pasan a su mes
+        facturaKm(53, "D-1", "2026-12-02", "10", 19733, 20043, "2026-12", v);
+        YearMonth dic = YearMonth.of(2026, 12);
+        FilaCuadre d = service.cuadre(dic).stream().filter(x -> x.placa().equals("MI-2150")).findFirst().orElseThrow();
+        assertNull(d.kmPendientes());
+        assertEquals(310.0, d.kmSalidas(), 0.001);
+        assertNull(service.cuadre(nov).stream().filter(x -> x.placa().equals("MI-2150")).findFirst().orElseThrow().kmPendientes());
+    }
+
+    @Test
+    @DisplayName("Noviembre MI-1079: la factura pendiente (sin km final) se queda con los viajes desde su km inicial, en su mes")
+    void facturaPendienteSeQuedaConSusViajes() {
+        VehiculoEntity v = vehiculo(9, "MI-1079");
+        facturaKm(61, "P-1", "2026-11-13", "10", 148159, 148467, "2026-11", v);
+        facturaKm(62, "P-2", "2026-11-20", "10", 148467, 148467, "2026-11", v);
+        facturas.stream().filter(f -> "P-2".equals(f.getNumeroFactura())).forEach(f -> f.setKmFinal(null));
+        viajeDe(v, "2026-11-10", 148200, 148467);
+        viajeDe(v, "2026-11-22", 148467, 148653);
+        YearMonth nov = YearMonth.of(2026, 11);
+        FilaCuadre c = service.cuadre(nov).stream().filter(x -> x.placa().equals("MI-1079")).findFirst().orElseThrow();
+        assertNull(c.kmPendientes());
+        assertEquals(453.0, c.kmSalidas(), 0.001);                  // 267 + 186: los dos son de noviembre
+        double km = service.sitios(nov, false).hojas().stream().flatMap(h -> h.sitios().stream())
+                .flatMap(x -> x.filas().stream()).filter(f -> "MI-1079".equals(f.placa())).mapToDouble(FilaSitio::kmRecorridos).sum();
+        assertEquals(453.0, km, 0.001);
+    }
+
+    @Test
+    @DisplayName("Un vehiculo sin facturas con km sigue contando sus viajes por fecha")
+    void sinFacturasConKmSigueCuentaPorFecha() {
+        var nov = YearMonth.of(2026, 11);
+        assertEquals(nov, ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 11, 5), 5000, List.of()));
+        assertEquals(nov, ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 11, 5), 5000, null));
+        // el kilometraje pendiente solo aplica cuando hay facturas con km
+        var cerrada = List.of(new ReporteCombustibleService.Ventana(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 10), nov, 100.0, 200.0));
+        assertNull(ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 11, 12), 200, cerrada));
+        assertEquals(nov, ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 11, 12), 150, cerrada));
+        var pendiente = List.of(new ReporteCombustibleService.Ventana(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 10), nov, 200.0, null, true));
+        assertEquals(nov, ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 11, 12), 250, pendiente));
+        assertNull(ReporteCombustibleService.mesDelViaje(LocalDate.of(2026, 11, 12), 250,
+                List.of(cerrada.get(0))));
     }
 }

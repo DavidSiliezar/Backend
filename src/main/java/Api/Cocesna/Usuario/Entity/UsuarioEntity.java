@@ -66,6 +66,10 @@ public class UsuarioEntity {
     @Column(name = "INTERFACES", length = 500)
     private String interfaces;
 
+    /** ADMINISTRATIVO o TECNICO (puede quedar vacio). Decide el sitio de los viajes a destinos fuera de los sitios. */
+    @Column(name = "TIPO_PERSONAL", length = 20)
+    private String tipoPersonal;
+
     @Column(name = "IMAGEN", length = 250)
     private String imagen;
 

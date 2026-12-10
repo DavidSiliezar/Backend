@@ -209,11 +209,12 @@ class ReporteVelocidadMedicionTest {
         }
     }
 
-    // Salida de la corrida con el código anterior (30/11/2026). Antes: liquidación 18 consultas, sitios 7.
+    // Huellas actualizadas el 10/12/2026 por la regla de viajes pendientes de factura (sitios, cuadre, niveles y liquidación cambian a propósito).
+    // Antes (30/11/2026): Antes: liquidación 18 consultas, sitios 7.
     private static final String HUELLA_MEDICION = "a89eb3247f6f867c";
-    private static final String HUELLA_SITIOS = "63539a12568f772a";
-    private static final String HUELLA_CUADRE = "7f398858ed42f851";
-    private static final String HUELLA_NIVELES = "bb1efbe8745f4b1a";
+    private static final String HUELLA_SITIOS = "18bd36775cd97497";
+    private static final String HUELLA_CUADRE = "22ec7fa30bd93ce5";
+    private static final String HUELLA_NIVELES = "e43a47012d8cb0f9";
     private static final String HUELLA_RENDIMIENTO = "c1de719731b7f1ba";
-    private static final String HUELLA_LIQUIDACION = "9fcceb8920b8e54a";
+    private static final String HUELLA_LIQUIDACION = "84e273c1f8bf8ebe";
 }

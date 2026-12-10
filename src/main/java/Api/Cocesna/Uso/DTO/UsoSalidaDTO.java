@@ -15,8 +15,14 @@ public class UsoSalidaDTO {
     @NotNull(message = "Debes elegir un vehículo")
     private Integer idVehiculo;
 
-    @NotNull(message = "Debes elegir un destino")
+    /** Sitio elegido. Se omite cuando {@code otroDestino} es true. */
     private Integer idSitio;
+
+    /**
+     * true = "Otro destino (fuera de los sitios)": el destino va como texto libre en {@code destinoMision} (por ejemplo
+     * "Frontera") y el sitio lo pone el servidor segun el tipo de personal del conductor principal.
+     */
+    private Boolean otroDestino;
 
     @Size(max = 300, message = "El destino o misión no puede superar 300 caracteres")
     private String destinoMision;

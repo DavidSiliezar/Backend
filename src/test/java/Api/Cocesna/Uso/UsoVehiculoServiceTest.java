@@ -238,4 +238,82 @@ class UsoVehiculoServiceTest {
         uso.setEstado("CERRADO");
         assertThrows(IllegalArgumentException.class, () -> service.cerrar(99, cierre(1120, FIRMA), "david@x.com", false));
     }
+
+    // ---------------------------------------------------------- otro destino (fuera de los sitios)
+
+    private SitioEntity sitioNombrado(int id, String nombre, String hoja) {
+        SitioEntity x = new SitioEntity();
+        x.setIdSitio(id);
+        x.setNombre(nombre);
+        x.setHojaReporte(hoja);
+        x.setActivo(1);
+        return x;
+    }
+
+    private UsoSalidaDTO salidaOtroDestino(String texto) {
+        UsoSalidaDTO dto = salida(1050, conductor(10, "Delta Sierra", FIRMA));
+        dto.setIdSitio(null);
+        dto.setOtroDestino(true);
+        dto.setDestinoMision(texto);
+        return dto;
+    }
+
+    @Test
+    void otroDestinoDeUnAdministrativoVaALaOficina() {
+        david.setTipoPersonal("ADMINISTRATIVO");
+        SitioEntity oficina = sitioNombrado(7, "Oficina", "OF_UNIDAD");
+        when(sitioRepo.findFirstByHojaReporteIgnoreCaseOrderByIdSitioAsc("OF_UNIDAD")).thenReturn(Optional.of(oficina));
+        UsoDTO uso = service.registrarSalida(salidaOtroDestino("Frontera"), "david@x.com");
+        assertEquals("Oficina", uso.getSitio());
+        assertEquals("Frontera", uso.getDestinoMision());
+    }
+
+    @Test
+    void otroDestinoDeUnTecnicoVaAlAreaTecnica() {
+        david.setTipoPersonal("TECNICO");
+        SitioEntity area = sitioNombrado(8, "Área Técnica", "AREA TECNICA");
+        when(sitioRepo.findFirstByHojaReporteIgnoreCaseOrderByIdSitioAsc("AREA TECNICA")).thenReturn(Optional.of(area));
+        UsoDTO uso = service.registrarSalida(salidaOtroDestino("Frontera"), "david@x.com");
+        assertEquals("Área Técnica", uso.getSitio());
+        assertEquals("Frontera", uso.getDestinoMision());
+    }
+
+    @Test
+    void otroDestinoBuscaPorNombreSiLaHojaNoCoincide() {
+        david.setTipoPersonal("ADMINISTRATIVO");
+        when(sitioRepo.findFirstByHojaReporteIgnoreCaseOrderByIdSitioAsc(any())).thenReturn(Optional.empty());
+        when(sitioRepo.findFirstByNombreIgnoreCaseOrderByIdSitioAsc("Oficina")).thenReturn(Optional.of(sitioNombrado(7, "Oficina", null)));
+        assertEquals("Oficina", service.registrarSalida(salidaOtroDestino("Embajada"), "david@x.com").getSitio());
+    }
+
+    @Test
+    void otroDestinoSinTipoDePersonalPideAsignarlo() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> service.registrarSalida(salidaOtroDestino("Frontera"), "david@x.com"));
+        assertTrue(e.getMessage().contains("tipo de personal"));
+        verify(repo, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void otroDestinoSinElSitioDaErrorClaro() {
+        david.setTipoPersonal("TECNICO");
+        when(sitioRepo.findFirstByHojaReporteIgnoreCaseOrderByIdSitioAsc(any())).thenReturn(Optional.empty());
+        when(sitioRepo.findFirstByNombreIgnoreCaseOrderByIdSitioAsc(any())).thenReturn(Optional.empty());
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> service.registrarSalida(salidaOtroDestino("Frontera"), "david@x.com"));
+        assertTrue(e.getMessage().contains("Área Técnica"));
+    }
+
+    @Test
+    void otroDestinoExigeElTexto() {
+        david.setTipoPersonal("TECNICO");
+        assertThrows(IllegalArgumentException.class, () -> service.registrarSalida(salidaOtroDestino("  "), "david@x.com"));
+    }
+
+    @Test
+    void sinSitioNiOtroDestinoPideElegirDestino() {
+        UsoSalidaDTO dto = salida(1050, conductor(10, "DS", FIRMA));
+        dto.setIdSitio(null);
+        assertThrows(IllegalArgumentException.class, () -> service.registrarSalida(dto, "david@x.com"));
+    }
 }

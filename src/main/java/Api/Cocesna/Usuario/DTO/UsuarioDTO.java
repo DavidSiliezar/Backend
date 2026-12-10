@@ -53,6 +53,9 @@ public class UsuarioDTO {
 
     // Campo enriquecido de solo lectura
     private String nombreRol;
+
+    /** "ADMINISTRATIVO" o "TECNICO" (vacio = sin definir). Se acepta tambien "Técnico", "administrativo", etc. */
+    private String tipoPersonal;
     
     private String imagen;
     private String imagenPublicId;

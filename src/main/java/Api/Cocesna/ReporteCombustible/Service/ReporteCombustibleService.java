@@ -210,9 +210,16 @@ public class ReporteCombustibleService {
         return r;
     }
 
-    /** Periodo de un llenado con km de factura y el mes en que se liquida. */
-    public record Ventana(LocalDate desde, LocalDate fin, YearMonth mes, Double kmInicio, Double kmFinal) {
-        public Ventana(LocalDate desde, LocalDate fin, YearMonth mes) { this(desde, fin, mes, null, null); }
+    /**
+     * Periodo de un llenado con km de factura y el mes en que se liquida. Una ventana {@code pendiente} es de una factura
+     * con km inicial y sin km final: se queda con los viajes desde su km inicial (hasta {@code kmFinal} si ya hay otra
+     * factura despues; si no, sin limite). Esas ventanas solo se usan por kilometraje, nunca por fechas.
+     */
+    public record Ventana(LocalDate desde, LocalDate fin, YearMonth mes, Double kmInicio, Double kmFinal, boolean pendiente) {
+        public Ventana(LocalDate desde, LocalDate fin, YearMonth mes, Double kmInicio, Double kmFinal) {
+            this(desde, fin, mes, kmInicio, kmFinal, false);
+        }
+        public Ventana(LocalDate desde, LocalDate fin, YearMonth mes) { this(desde, fin, mes, null, null, false); }
     }
 
     /** Dias maximos entre la factura y el viaje para reconocerlo por kilometraje (frena un km mal digitado en la factura). */
@@ -225,12 +232,36 @@ public class ReporteCombustibleService {
      */
     public static YearMonth mesDelViaje(LocalDate dia, Integer kmSalida, List<Ventana> ventanas) {
         if (kmSalida != null && ventanas != null) {
+            Double maxFinal = null;          // km final mas alto de las facturas cerradas
+            LocalDate finUltima = null;
             for (Ventana v : ventanas) {
-                if (v.kmInicio() != null && v.kmFinal() != null && kmSalida >= v.kmInicio() && kmSalida < v.kmFinal()
+                if (v.kmInicio() == null) continue;
+                if (v.pendiente()) {
+                    // factura sin km final: se queda con los viajes desde su km inicial (hasta la factura siguiente, si hay)
+                    boolean dentro = kmSalida >= v.kmInicio() && (v.kmFinal() == null || kmSalida < v.kmFinal());
+                    if (dentro && !dia.isBefore(v.fin().minusDays(DIAS_POR_KM))) return v.mes();
+                    continue;
+                }
+                if (v.kmFinal() == null) continue;
+                if (kmSalida >= v.kmInicio() && kmSalida < v.kmFinal()
                         && Math.abs(ChronoUnit.DAYS.between(v.fin(), dia)) <= DIAS_POR_KM) return v.mes();
+                if (maxFinal == null || v.kmFinal() > maxFinal) { maxFinal = v.kmFinal(); finUltima = v.fin(); }
             }
+            // En o despues del km final de la ultima factura cerrada y sin ninguna factura que lo cubra: el viaje espera
+            // la factura de la siguiente recarga (pendiente, no cuenta en ningun mes).
+            if (maxFinal != null && kmSalida >= maxFinal && !dia.isBefore(finUltima.minusDays(DIAS_POR_KM))) return null;
         }
         return mesDelViaje(dia, ventanas);
+    }
+
+    /** true si el viaje espera factura (no cuenta en ningun mes todavia). */
+    public static boolean esPendiente(LocalDate dia, Integer kmSalida, List<Ventana> ventanas) {
+        return mesDelViaje(dia, kmSalida, ventanas) == null;
+    }
+
+    /** true si el viaje se liquida en {@code mes}. Un viaje pendiente de factura no es de ningun mes. */
+    private static boolean esDelMes(LocalDate dia, Integer kmSalida, List<Ventana> ventanas, YearMonth mes) {
+        return mes.equals(mesDelViaje(dia, kmSalida, ventanas));
     }
 
     /**
@@ -241,6 +272,7 @@ public class ReporteCombustibleService {
     public static YearMonth mesDelViaje(LocalDate dia, List<Ventana> ventanas) {
         if (ventanas != null) {
             for (Ventana v : ventanas) {
+                if (v.pendiente()) continue;   // las facturas pendientes solo reparten por km
                 boolean primera = v.desde().equals(v.fin());   // primer llenado: su propio dia tambien cuenta
                 boolean dentro = !dia.isAfter(v.fin()) && (dia.isAfter(v.desde()) || (primera && dia.equals(v.desde())));
                 if (dentro) return v.mes();
@@ -249,7 +281,7 @@ public class ReporteCombustibleService {
             // empezo su periodo antes de este dia (ej.: una sola factura del 28/09 que se liquida en octubre: el viaje del 30/09).
             YearMonth siguiente = YearMonth.from(dia).plusMonths(1);
             for (Ventana v : ventanas) {
-                if (v.mes().equals(siguiente) && !v.desde().isAfter(dia)) return siguiente;
+                if (!v.pendiente() && v.mes().equals(siguiente) && !v.desde().isAfter(dia)) return siguiente;
             }
         }
         return YearMonth.from(dia);
@@ -258,8 +290,29 @@ public class ReporteCombustibleService {
     /** Ventanas (periodos de llenado con km de factura) por vehiculo: la misma regla que usa la hoja de sitios. */
     private Map<Integer, List<Ventana>> ventanasPorVehiculo(Datos datos, LocalDate hoy, YearMonth mes) {
         Map<Integer, List<Ventana>> ventanas = new HashMap<>();
-        datos.facturasPorVehiculo().forEach((id, facturas) -> ventanas.put(id, llenados(facturas, datos, hoy, mes.atEndOfMonth()).stream()
-                .filter(Llenado::deFactura).map(l -> new Ventana(l.desde(), l.fin(), l.mes(), l.kmInicio(), l.kmFinal())).collect(Collectors.toList())));
+        datos.facturasPorVehiculo().forEach((id, facturas) -> {
+            List<Llenado> ls = llenados(facturas, datos, hoy, mes.atEndOfMonth());
+            List<Ventana> lista = new ArrayList<>();
+            for (int i = 0; i < ls.size(); i++) {
+                Llenado l = ls.get(i);
+                FacturaCombustibleEntity f = l.factura();
+                if (l.deFactura()) {
+                    lista.add(new Ventana(l.desde(), l.fin(), l.mes(), l.kmInicio(), l.kmFinal()));
+                } else if (f.getKmInicial() != null && f.getKmFinal() == null) {
+                    // factura pendiente: km inicial sin final. Llega hasta el km inicial de la factura siguiente, si existe.
+                    Double kmFin = null;
+                    if (i + 1 < ls.size()) {
+                        Double sig = ls.get(i + 1).factura().getKmInicial();
+                        if (sig != null && sig > f.getKmInicial()) kmFin = sig;
+                    }
+                    YearMonth mesFactura = f.getMesLiquidacion() != null ? YearMonth.parse(f.getMesLiquidacion())
+                            : YearMonth.from(f.getFechaEmision());
+                    LocalDate desde = i > 0 ? facturas.get(i - 1).getFechaEmision() : f.getFechaEmision();
+                    lista.add(new Ventana(desde, f.getFechaEmision(), mesFactura, f.getKmInicial(), kmFin, true));
+                }
+            }
+            ventanas.put(id, lista);
+        });
         return ventanas;
     }
 
@@ -447,20 +500,46 @@ public class ReporteCombustibleService {
                 for (UsoVehiculoEntity u : usos) {
                     LocalDate ds = dia(u.getFechaSalida());
                     // misma regla que la hoja de sitios: el mes lo da mesDelViaje con las ventanas de los llenados
-                    if (ds == null || u.getKmLlegada() == null || !mesDelViaje(ds, u.getKmSalida(), ventanas.get(id)).equals(mes)) continue;
+                    if (ds == null || u.getKmLlegada() == null || !esDelMes(ds, u.getKmSalida(), ventanas.get(id), mes)) continue;
                     kmSalidas += Math.max(0, u.getKmLlegada() - u.getKmSalida());
                 }
             }
+            // viajes que esperan la factura de su recarga: no cuentan en ningun mes, solo se avisan
+            double kmPendientes = 0;
+            for (UsoVehiculoEntity u : usos) {
+                LocalDate ds = dia(u.getFechaSalida());
+                if (ds == null || u.getKmLlegada() == null || ds.isAfter(mes.atEndOfMonth())) continue;
+                if (esPendiente(ds, u.getKmSalida(), ventanas.get(id))) kmPendientes += Math.max(0, u.getKmLlegada() - u.getKmSalida());
+            }
+            Double valorPendiente = kmPendientes > 0 ? valorEstimado(v, kmPendientes, facturas, datos, hoy, mes) : null;
+            Double kmPend = kmPendientes > 0 ? r4(kmPendientes) : null;
             if (ventanaDesde == null) {
-                res.add(new FilaCuadre(id, v.getPlaca(), null, null, null, toleranciaKm, "SIN_DATOS", nCargas, nFacturas, sinKmFinal));
+                res.add(new FilaCuadre(id, v.getPlaca(), null, null, null, toleranciaKm, "SIN_DATOS", nCargas, nFacturas, sinKmFinal,
+                        kmPend, valorPendiente));
                 continue;
             }
             double dif = kmCargas - kmSalidas;
             res.add(new FilaCuadre(id, v.getPlaca(), r4(kmSalidas), r4(kmCargas), r4(dif), toleranciaKm,
-                    Math.abs(dif) <= toleranciaKm ? "OK" : "AVISO", nCargas, nFacturas, sinKmFinal));
+                    Math.abs(dif) <= toleranciaKm ? "OK" : "AVISO", nCargas, nFacturas, sinKmFinal, kmPend, valorPendiente));
         }
         res.sort(Comparator.comparing(FilaCuadre::placa, Comparator.nullsLast(String::compareToIgnoreCase)));
         return res;
+    }
+
+    /**
+     * Valor aproximado de unos km pendientes de factura: con el ultimo rendimiento de la placa (el manual si lo tiene) y el
+     * precio de su ultima factura, como los valora la liquidacion. Null si falta alguno de los dos.
+     */
+    private Double valorEstimado(VehiculoEntity v, double km, List<FacturaCombustibleEntity> facturas, Datos datos, LocalDate hoy, YearMonth mes) {
+        Double rend = v.getRendimientoManual();
+        if (rend == null) {
+            for (Llenado l : llenados(facturas, datos, hoy, mes.atEndOfMonth())) {
+                if (l.kmTotal() != null && l.galones() > 0) rend = rendimientoLiquidacion(l.kmTotal() / l.galones());
+            }
+        }
+        Double precio = precioLiquidacion(precioVigente(facturas, mes.atEndOfMonth()));
+        if (rend == null || rend <= 0 || precio == null) return null;
+        return r4(km / rend * precio);
     }
 
     /** Niveles de combustible de salida y llegada de los viajes del mes, por placa (solo lectura). */
@@ -472,7 +551,7 @@ public class ReporteCombustibleService {
         for (UsoVehiculoEntity u : datos.todosLosUsos()) {
             LocalDate ds = dia(u.getFechaSalida());
             if (ds == null || u.getVehiculo() == null) continue;
-            if (!mesDelViaje(ds, u.getKmSalida(), ventanas.get(u.getVehiculo().getIdVehiculo())).equals(mes)) continue;
+            if (!esDelMes(ds, u.getKmSalida(), ventanas.get(u.getVehiculo().getIdVehiculo()), mes)) continue;
             porVehiculo.computeIfAbsent(u.getVehiculo().getIdVehiculo(), k -> new ArrayList<>()).add(u);
         }
         List<FilaNiveles> res = new ArrayList<>();
@@ -550,7 +629,7 @@ public class ReporteCombustibleService {
         for (UsoVehiculoEntity u : usos) {
             LocalDate ds = dia(u.getFechaSalida());
             if (ds == null || u.getKmLlegada() == null || u.getSitio() == null) continue;
-            if (!mesDelViaje(ds, u.getKmSalida(), ventanas.get(u.getVehiculo().getIdVehiculo())).equals(mes)) continue;
+            if (!esDelMes(ds, u.getKmSalida(), ventanas.get(u.getVehiculo().getIdVehiculo()), mes)) continue;
             double km = Math.max(0, u.getKmLlegada() - u.getKmSalida());
             Integer idV = u.getVehiculo().getIdVehiculo();
             Double rend = u.getVehiculo().getRendimientoManual() != null ? u.getVehiculo().getRendimientoManual()

@@ -4,6 +4,7 @@ import Api.Cocesna.Config.CloudinaryService;
 import Api.Cocesna.Exception.ResourceNotFoundException;
 import Api.Cocesna.Sitio.Entity.SitioEntity;
 import Api.Cocesna.Sitio.Repository.SitioRepository;
+import Api.Cocesna.Usuario.TipoPersonal;
 import Api.Cocesna.Uso.DTO.*;
 import Api.Cocesna.Uso.Entity.UsoConductorEntity;
 import Api.Cocesna.Uso.Entity.UsoVehiculoEntity;
@@ -144,8 +145,19 @@ public class UsoVehiculoService {
                     + vehiculo.getKilometraje().intValue() + " km).");
         }
 
-        SitioEntity sitio = sitioRepo.findById(dto.getIdSitio())
-                .orElseThrow(() -> new ResourceNotFoundException("Sitio no encontrado con ID: " + dto.getIdSitio()));
+        boolean otroDestino = Boolean.TRUE.equals(dto.getOtroDestino());
+        SitioEntity sitio;
+        if (otroDestino) {
+            // Destino fuera de los sitios (ej. "Frontera"): el sitio lo decide el tipo de personal del conductor principal.
+            if (limpiar(dto.getDestinoMision()) == null) {
+                throw new IllegalArgumentException("Escribe a dónde vas (por ejemplo: Frontera).");
+            }
+            sitio = sitioParaOtroDestino(registra);
+        } else {
+            if (dto.getIdSitio() == null) throw new IllegalArgumentException("Debes elegir un destino");
+            sitio = sitioRepo.findById(dto.getIdSitio())
+                    .orElseThrow(() -> new ResourceNotFoundException("Sitio no encontrado con ID: " + dto.getIdSitio()));
+        }
         if (sitio.getActivo() == null || sitio.getActivo() == 0) {
             throw new IllegalArgumentException("El sitio \"" + sitio.getNombre() + "\" no está disponible.");
         }
@@ -211,6 +223,34 @@ public class UsoVehiculoService {
             // Dos personas eligieron el mismo vehiculo a la vez: el indice unico de la base lo impide.
             throw new IllegalArgumentException("El vehículo " + vehiculo.getPlaca() + " acaba de ser tomado por otra persona.");
         }
+    }
+
+    /** Hoja de reporte (y nombres de respaldo) de los sitios que reciben los destinos fuera de los sitios. */
+    static final String HOJA_OFICINA = "OF_UNIDAD", HOJA_AREA_TECNICA = "AREA TECNICA";
+
+    /**
+     * Sitio de un viaje a un destino fuera de los sitios: Oficina si el conductor principal es administrativo, Area Tecnica
+     * si es tecnico. Si el trabajador no tiene tipo, no se adivina: se pide que se lo asignen (decide a que centro de costo
+     * se carga el combustible). Los sitios se buscan por su hoja de reporte y, si no, por nombre; nunca por posicion.
+     */
+    SitioEntity sitioParaOtroDestino(UsuarioEntity conductor) {
+        String tipo = conductor.getTipoPersonal();
+        if (!TipoPersonal.ADMINISTRATIVO.equals(tipo) && !TipoPersonal.TECNICO.equals(tipo)) {
+            throw new IllegalArgumentException("Tu perfil no tiene el tipo de personal (Administrativo o Técnico). "
+                    + "Pide a un administrador que lo asigne en Trabajadores antes de salir a un destino fuera de los sitios.");
+        }
+        boolean admin = TipoPersonal.ADMINISTRATIVO.equals(tipo);
+        String hoja = admin ? HOJA_OFICINA : HOJA_AREA_TECNICA;
+        String[] nombres = admin ? new String[]{"Oficina"} : new String[]{"Área Técnica", "Area Tecnica"};
+        java.util.Optional<SitioEntity> encontrado = sitioRepo.findFirstByHojaReporteIgnoreCaseOrderByIdSitioAsc(hoja);
+        for (int i = 0; i < nombres.length && (encontrado == null || encontrado.isEmpty()); i++) {
+            encontrado = sitioRepo.findFirstByNombreIgnoreCaseOrderByIdSitioAsc(nombres[i]);
+        }
+        if (encontrado == null || encontrado.isEmpty()) {
+            throw new IllegalStateException("No existe el sitio \"" + (admin ? "Oficina" : "Área Técnica")
+                    + "\" en el sistema. Avisa al administrador para que lo cree antes de registrar salidas a otros destinos.");
+        }
+        return encontrado.get();
     }
 
     // ------------------------------------------------------------------ llegada
