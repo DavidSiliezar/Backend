@@ -98,6 +98,15 @@ public class UsoVehiculoController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Salida registrada exitosamente", creado));
     }
 
+    /** Corrige el sitio de un viaje desde el cuadre mensual (quien maneja facturas y reportes). */
+    @PatchMapping("/{id}/sitio")
+    @PreAuthorize("@permisosFacturas.puede(authentication)")
+    public ResponseEntity<ApiResponse<UsoDTO>> cambiarSitio(@PathVariable Integer id, @RequestBody java.util.Map<String, Integer> cuerpo) {
+        UsoDTO uso = service.cambiarSitio(id, cuerpo == null ? null : cuerpo.get("idSitio"));
+        notifyClients();
+        return ResponseEntity.ok(new ApiResponse<>(true, "Sitio del viaje actualizado", uso));
+    }
+
     /** Registra la llegada y cierra el uso. */
     @PatchMapping("/{id}/cerrar")
     public ResponseEntity<ApiResponse<UsoDTO>> cerrar(@PathVariable Integer id, @Valid @RequestBody UsoCierreDTO dto,

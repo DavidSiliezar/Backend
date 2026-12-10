@@ -253,6 +253,22 @@ public class UsoVehiculoService {
         return encontrado.get();
     }
 
+    // ------------------------------------------------------------------ sitio (correccion desde el cuadre)
+
+    /**
+     * Cambia el sitio de un viaje (por ejemplo, un destino fuera de los sitios que va a Oficina si fue administrativo o a
+     * Area Tecnica si fue tecnico). Solo cambia el centro de costo al que se carga el viaje; los km y fechas no se tocan.
+     */
+    @Transactional
+    public UsoDTO cambiarSitio(Integer id, Integer idSitio) {
+        if (idSitio == null) throw new IllegalArgumentException("Elige el sitio.");
+        UsoVehiculoEntity uso = repo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Viaje no encontrado con ID: " + id));
+        uso.setSitio(sitioRepo.findById(idSitio)
+                .orElseThrow(() -> new ResourceNotFoundException("Sitio no encontrado con ID: " + idSitio)));
+        return aDTO(repo.save(uso));
+    }
+
     // ------------------------------------------------------------------ llegada
 
     @Transactional

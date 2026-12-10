@@ -55,7 +55,8 @@ public final class ReporteCombustibleDTO {
                              List<String> facturasSinKmFinal, Double kmPendientes, Double valorPendiente) {}
 
     /** Un viaje con sus niveles de combustible (texto tal como se guardo). Solo consulta: no se calculan galones con ellos. */
-    public record ViajeNivel(java.time.LocalDate fecha, Integer kmSalida, Integer kmLlegada, String nivelSalida, String nivelLlegada) {}
+    public record ViajeNivel(java.time.LocalDate fecha, Integer kmSalida, Integer kmLlegada, String nivelSalida, String nivelLlegada,
+                             Integer idUso, Integer idSitio, String sitio, String destino) {}
 
     public record FilaNiveles(Integer idVehiculo, String placa, List<ViajeNivel> viajes) {}
 

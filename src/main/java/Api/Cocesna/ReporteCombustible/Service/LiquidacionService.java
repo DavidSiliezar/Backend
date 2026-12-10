@@ -133,10 +133,16 @@ public class LiquidacionService {
             if (vales != null && vales.signum() > 0) { objetivo = vales.doubleValue(); origen = "vales"; }
             else if (valesUsados > 0) { objetivo = valesUsados; origen = "valesUsados"; }
         }
-        Double diferencia = objetivo == null ? null : r4(objetivo - total);
         // Diferencia 2: contra el total de las facturas del mes
         double[] facturasMes = totalFacturasDelMes(mes);   // {suma, cantidad}
         Double totalFacturas = facturasMes[1] == 0 ? null : facturasMes[0];
+        // Vales usados que no alcanzan a cubrir las facturas del mes: faltan vales por registrar, asi que no sirven para cuadrar
+        // (se cuadra contra las facturas). Un valor escrito a mano o los vales aprobados del mes si se respetan.
+        if ("valesUsados".equals(origen) && totalFacturas != null && objetivo + TOLERANCIA < totalFacturas) {
+            objetivo = null;
+            origen = "valesIncompletos";
+        }
+        Double diferencia = objetivo == null ? null : r4(objetivo - total);
         Double difFacturas = totalFacturas == null ? null : r4(totalFacturas - total);
         boolean cuadra = (diferencia != null || difFacturas != null)
                 && (diferencia == null || Math.abs(diferencia) < TOLERANCIA)

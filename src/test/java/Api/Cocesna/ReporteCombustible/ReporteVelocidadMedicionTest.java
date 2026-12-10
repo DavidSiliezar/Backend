@@ -214,7 +214,7 @@ class ReporteVelocidadMedicionTest {
     private static final String HUELLA_MEDICION = "a89eb3247f6f867c";
     private static final String HUELLA_SITIOS = "18bd36775cd97497";
     private static final String HUELLA_CUADRE = "22ec7fa30bd93ce5";
-    private static final String HUELLA_NIVELES = "e43a47012d8cb0f9";
+    private static final String HUELLA_NIVELES = "8f0d1393c3cdcf9a";
     private static final String HUELLA_RENDIMIENTO = "c1de719731b7f1ba";
     private static final String HUELLA_LIQUIDACION = "84e273c1f8bf8ebe";
 }

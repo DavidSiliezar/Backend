@@ -558,7 +558,9 @@ public class ReporteCombustibleService {
         for (List<UsoVehiculoEntity> usos : porVehiculo.values()) {
             usos.sort(Comparator.comparing(UsoVehiculoEntity::getFechaSalida));
             List<ViajeNivel> viajes = usos.stream().map(u -> new ViajeNivel(dia(u.getFechaSalida()), u.getKmSalida(), u.getKmLlegada(),
-                    u.getNivelCombustibleSalida(), u.getNivelCombustibleLlegada())).collect(Collectors.toList());
+                    u.getNivelCombustibleSalida(), u.getNivelCombustibleLlegada(), u.getIdUso(),
+                    u.getSitio() == null ? null : u.getSitio().getIdSitio(), u.getSitio() == null ? null : u.getSitio().getNombre(),
+                    u.getDestinoMision())).collect(Collectors.toList());
             res.add(new FilaNiveles(usos.get(0).getVehiculo().getIdVehiculo(), usos.get(0).getVehiculo().getPlaca(), viajes));
         }
         res.sort(Comparator.comparing(FilaNiveles::placa, Comparator.nullsLast(String::compareToIgnoreCase)));
@@ -614,8 +616,10 @@ public class ReporteCombustibleService {
         }
         Set<String> conAjuste = new TreeSet<>();
         Map<Integer, Double> rendimientoMes = new HashMap<>();
+        Map<Integer, Double> precioMes = new HashMap<>();   // un solo precio por vehiculo en el mes, como la Medicion
         for (MedicionVehiculo mv : medicion(mes, datos).vehiculos()) {
             if (mv.rendimientoUsado() != null) rendimientoMes.put(mv.idVehiculo(), mv.rendimientoUsado());
+            if (mv.precioPorGalon() != null) precioMes.put(mv.idVehiculo(), mv.precioPorGalon());
         }
         List<String> advertencias = new ArrayList<>();
         Map<Integer, SitioEntity> sitios = new LinkedHashMap<>();
@@ -634,7 +638,9 @@ public class ReporteCombustibleService {
             Integer idV = u.getVehiculo().getIdVehiculo();
             Double rend = u.getVehiculo().getRendimientoManual() != null ? u.getVehiculo().getRendimientoManual()
                     : rendimientoLiquidacion(rendimientoMes.get(idV));
-            Double precio = precioLiquidacion(precioVigente(datos.facturasPorVehiculo().get(idV), ds));
+            // Precio del mes del vehiculo (total de sus facturas del mes / galones). Sin facturas en el mes, el de la factura vigente.
+            Double precio = precioLiquidacion(precioMes.containsKey(idV) ? precioMes.get(idV)
+                    : precioVigente(datos.facturasPorVehiculo().get(idV), ds));
             AjusteLiquidacionEntity aj = ajustes.get(idV);
             if (aj != null) {   // ajuste guardado para cuadrar la liquidacion: manda sobre el rendimiento y el precio calculados
                 if (aj.getRendimiento() != null) rend = aj.getRendimiento().doubleValue();
