@@ -10,6 +10,7 @@ import Api.Cocesna.Rol.Repository.RolRepository;
 import Api.Cocesna.Security.PasswordValidator;
 import Api.Cocesna.Usuario.DTO.UsuarioDTO;
 import Api.Cocesna.Usuario.InterfacesWeb;
+import Api.Cocesna.Usuario.TipoPersonal;
 import Api.Cocesna.Usuario.Entity.UsuarioEntity;
 import Api.Cocesna.Usuario.Repository.UsuarioRepository;
 import jakarta.validation.Valid;
@@ -102,6 +103,7 @@ public class UsuarioService {
         objDTO.setPasswordhash(entitySave.getPasswordhash());
         objDTO.setImagen(entitySave.getImagen());
         objDTO.setImagenPublicId(entitySave.getImagenPublicId());
+        objDTO.setTipoPersonal(entitySave.getTipoPersonal());
         objDTO.setActivo(entitySave.getActivo() == null || entitySave.getActivo() != 0);
         objDTO.setFechaBaja(entitySave.getFechaBaja());
         objDTO.setMotivoBaja(entitySave.getMotivoBaja());
@@ -132,6 +134,7 @@ public class UsuarioService {
         objEntity.setPasswordhash(jsonData.getPasswordhash());
         objEntity.setImagen(jsonData.getImagen());
         objEntity.setImagenPublicId(jsonData.getImagenPublicId());
+        objEntity.setTipoPersonal(TipoPersonal.normalizar(jsonData.getTipoPersonal()));
         if (jsonData.getFkRol() != null) {
             objEntity.setRol(rolRepo.getReferenceById(jsonData.getFkRol()));
         }
@@ -231,6 +234,8 @@ public class UsuarioService {
         entidad.setTelefono(dto.getTelefono());
         entidad.setPais(PaisCentroamerica.desdeCodigo(dto.getPais()).name());
         entidad.setCorreo(dto.getCorreo());
+        // null = el cliente no lo mando (se conserva); "" = quitar el tipo
+        if (dto.getTipoPersonal() != null) entidad.setTipoPersonal(TipoPersonal.normalizar(dto.getTipoPersonal()));
 
         if (dto.getPasswordhash() != null && !dto.getPasswordhash().isBlank()) {
             if (!dto.getPasswordhash().startsWith("$argon2")) {
@@ -386,6 +391,10 @@ public class UsuarioService {
         if (campos.containsKey("fkRol") && campos.get("fkRol") != null) {
             Integer fkRol = Integer.valueOf(campos.get("fkRol").toString());
             cambiarRol(entidad, fkRol);
+        }
+        if (campos.containsKey("tipoPersonal")) {
+            Object tp = campos.get("tipoPersonal");
+            entidad.setTipoPersonal(TipoPersonal.normalizar(tp == null ? null : tp.toString()));
         }
 
         UsuarioEntity datosGuardados = repo.save(entidad);

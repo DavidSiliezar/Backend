@@ -14,4 +14,9 @@ public interface SitioRepository extends JpaRepository<SitioEntity, Integer> {
     List<SitioEntity> findByActivoOrderByNombreAsc(Integer activo);
 
     boolean existsByNombreIgnoreCase(String nombre);
+
+    /** Para encontrar Oficina y Area Tecnica sin depender de su posicion ni de su id. */
+    java.util.Optional<SitioEntity> findFirstByHojaReporteIgnoreCaseOrderByIdSitioAsc(String hojaReporte);
+
+    java.util.Optional<SitioEntity> findFirstByNombreIgnoreCaseOrderByIdSitioAsc(String nombre);
 }
