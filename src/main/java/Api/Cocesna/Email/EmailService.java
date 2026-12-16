@@ -7,7 +7,15 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 @Slf4j
@@ -19,6 +27,15 @@ public class EmailService {
     @Value("${spring.mail.username:2026fleetmanager@gmail.com}")
     private String remitente;
 
+    // Si hay clave de Brevo se envía por HTTPS (hay hospedajes que bloquean SMTP)
+    @Value("${brevo.api-key:}")
+    private String brevoApiKey;
+
+    private String brevoUrl = "https://api.brevo.com/v3/smtp/email";
+
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private final ObjectMapper json = new ObjectMapper();
+
     public EmailService(@Autowired(required = false) JavaMailSender mailSender) {
         this.mailSender = mailSender;
     }
@@ -28,7 +45,9 @@ public class EmailService {
             return;
         }
 
-        if (mailSender == null) {
+        final boolean porBrevo = brevoApiKey != null && !brevoApiKey.isBlank();
+
+        if (!porBrevo && mailSender == null) {
             log.warn("JavaMailSender no está disponible para {}", destinatario);
             return;
         }
@@ -36,6 +55,10 @@ public class EmailService {
         final String remitenteFinal = (remitente != null && !remitente.isBlank()) ? remitente : "2026fleetmanager@gmail.com";
 
         CompletableFuture.runAsync(() -> {
+            if (porBrevo) {
+                enviarPorBrevo(remitenteFinal, destinatario.trim(), asunto, contenidoHtml);
+                return;
+            }
             try {
                 MimeMessage mensaje = mailSender.createMimeMessage();
                 MimeMessageHelper helper = new MimeMessageHelper(mensaje, true, "UTF-8");
@@ -49,6 +72,34 @@ public class EmailService {
                 log.error("Error al enviar correo por SMTP a {}: {}", destinatario, e.getMessage());
             }
         });
+    }
+
+    private void enviarPorBrevo(String remitenteFinal, String destinatario, String asunto, String contenidoHtml) {
+        try {
+            String cuerpo = json.writeValueAsString(Map.of(
+                    "sender", Map.of("name", "COCESNA", "email", remitenteFinal),
+                    "to", List.of(Map.of("email", destinatario)),
+                    "subject", asunto,
+                    "htmlContent", contenidoHtml));
+
+            HttpRequest peticion = HttpRequest.newBuilder(URI.create(brevoUrl))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("api-key", brevoApiKey.trim())
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(cuerpo))
+                    .build();
+
+            HttpResponse<String> respuesta = http.send(peticion, HttpResponse.BodyHandlers.ofString());
+            if (respuesta.statusCode() / 100 == 2) {
+                log.info("Notificación enviada exitosamente vía Brevo a {}", destinatario);
+            } else {
+                log.error("Brevo rechazó el correo a {}: {} {}", destinatario, respuesta.statusCode(), respuesta.body());
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            log.error("Error al enviar correo por Brevo a {}: {}", destinatario, e.getMessage());
+        }
     }
 
     public void enviarCodigoRecuperacion(String destinatario, String codigo, String nombreUsuario) {
