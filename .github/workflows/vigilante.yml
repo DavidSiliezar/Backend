@@ -11,6 +11,11 @@ on:
     - cron: "*/30 12-23 * * *"
     - cron: "*/30 0-4 * * *"
   workflow_dispatch:
+    inputs:
+      probar_llave:
+        description: "Probar la llave: pide un despliegue aunque el servidor este bien"
+        type: boolean
+        default: false
 
 concurrency:
   group: vigilante
@@ -25,7 +30,17 @@ jobs:
         env:
           URL: https://cocesna-backend.onrender.com/api/auth/setup-status
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          PROBAR: ${{ inputs.probar_llave }}
         run: |
+          if [ "$PROBAR" = "true" ]; then
+            respuesta=$(curl -s -o /dev/null -w "%{http_code}" -X POST --max-time 60 "$HOOK" || true)
+            echo "Prueba de la llave: Render respondio HTTP $respuesta"
+            case "$respuesta" in
+              2*) echo "La llave funciona."; exit 0 ;;
+              *) echo "::error::La llave no funciona. Revisar el secreto RENDER_DEPLOY_HOOK."; exit 1 ;;
+            esac
+          fi
+
           # Hasta 3 intentos: si estaba dormido, el primero lo despierta (puede tardar ~4 min).
           for intento in 1 2 3; do
             codigo=$(curl -s -o /dev/null -w "%{http_code}" --max-time 280 "$URL" || true)
