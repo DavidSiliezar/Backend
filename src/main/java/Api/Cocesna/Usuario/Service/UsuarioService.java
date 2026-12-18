@@ -115,6 +115,27 @@ public class UsuarioService {
         return objDTO;
     }
 
+    /**
+     * Iniciales al editar. Vacias: se generan del nombre. Igual a las actuales: si eran las automaticas (o un carnet
+     * viejo con numeros) se recalculan con el nombre nuevo; si las escribio el administrador se conservan.
+     * Distintas: las escribio el administrador.
+     */
+    private String inicialesAlActualizar(UsuarioEntity actual, String nombre, String apellido, String enviadas, boolean vacioRegenera) {
+        String actuales = actual.getCarnet();
+        String limpias = Api.Cocesna.Usuario.InicialesAeronauticas.limpiar(enviadas);
+        String nuevas = Api.Cocesna.Usuario.InicialesAeronauticas.generar(nombre, apellido);
+        if (limpias == null) {
+            if (vacioRegenera) return nuevas;
+            limpias = actuales;
+        }
+        if (limpias != null && limpias.equalsIgnoreCase(actuales)) {
+            boolean automaticas = Api.Cocesna.Usuario.InicialesAeronauticas.esCarnetViejo(actuales)
+                    || actuales.equalsIgnoreCase(Api.Cocesna.Usuario.InicialesAeronauticas.generar(actual.getNombre(), actual.getApellido()));
+            return automaticas ? nuevas : actuales;
+        }
+        return limpias;
+    }
+
     private void validarIdentidad(UsuarioDTO dto) {
         PaisCentroamerica pais = PaisCentroamerica.desdeCodigo(dto.getPais());
         pais.validarDocumento(dto.getDui());
@@ -126,7 +147,9 @@ public class UsuarioService {
         UsuarioEntity objEntity = new UsuarioEntity();
         objEntity.setNombre(jsonData.getNombre());
         objEntity.setApellido(jsonData.getApellido());
-        objEntity.setCarnet(jsonData.getCarnet());
+        String iniciales = Api.Cocesna.Usuario.InicialesAeronauticas.limpiar(jsonData.getCarnet());
+        objEntity.setCarnet(iniciales != null ? iniciales
+                : Api.Cocesna.Usuario.InicialesAeronauticas.generar(jsonData.getNombre(), jsonData.getApellido()));
         objEntity.setDui(jsonData.getDui());
         objEntity.setTelefono(jsonData.getTelefono());
         objEntity.setPais(PaisCentroamerica.desdeCodigo(jsonData.getPais()).name());
@@ -227,9 +250,9 @@ public class UsuarioService {
         }
         validarIdentidad(dto);
 
+        entidad.setCarnet(inicialesAlActualizar(entidad, dto.getNombre(), dto.getApellido(), dto.getCarnet(), true));
         entidad.setNombre(dto.getNombre());
         entidad.setApellido(dto.getApellido());
-        entidad.setCarnet(dto.getCarnet());
         entidad.setDui(dto.getDui());
         entidad.setTelefono(dto.getTelefono());
         entidad.setPais(PaisCentroamerica.desdeCodigo(dto.getPais()).name());
@@ -360,6 +383,11 @@ public class UsuarioService {
         String nuevoTelefono = null;
         String nuevoCorreo = null;
 
+        if ((campos.get("nombre") != null || campos.get("apellido") != null) && !campos.containsKey("carnet")) {
+            String nuevoNombre = campos.get("nombre") != null ? (String) campos.get("nombre") : entidad.getNombre();
+            String nuevoApellido = campos.get("apellido") != null ? (String) campos.get("apellido") : entidad.getApellido();
+            entidad.setCarnet(inicialesAlActualizar(entidad, nuevoNombre, nuevoApellido, null, false));
+        }
         if (campos.containsKey("nombre") && campos.get("nombre") != null) {
             entidad.setNombre((String) campos.get("nombre"));
         }

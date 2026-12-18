@@ -102,4 +102,47 @@ class TipoPersonalTest {
         when(repo.findById(5)).thenReturn(Optional.of(e));
         assertEquals("TECNICO", service.actualizarParcial(5, Map.of("tipoPersonal", "Técnico")).getTipoPersonal());
     }
+
+    @Test
+    void inicialesAeronauticas() throws Exception {
+        UsuarioDTO nuevo = dto(null);
+        nuevo.setCarnet("");
+        assertEquals("Alfa Papa", service.insertarDatos(nuevo, null).getCarnet());   // se generan solas
+
+        UsuarioEntity e = new UsuarioEntity();
+        e.setIdUsuario(6);
+        e.setPais("SV");
+        e.setNombre("Ana");
+        e.setApellido("Prueba");
+        e.setCarnet("Alfa Papa");
+        when(repo.findById(6)).thenReturn(Optional.of(e));
+
+        UsuarioDTO renombrar = dto(null);
+        renombrar.setFkRol(null);
+        renombrar.setNombre("Francisco");
+        renombrar.setApellido("Romero");
+        renombrar.setCarnet("Alfa Papa");   // la app manda las actuales: eran automaticas, se recalculan
+        assertEquals("Foxtrot Romeo", service.actualizarInfo(6, renombrar, null).getCarnet());
+
+        UsuarioDTO aMano = dto(null);
+        aMano.setFkRol(null);
+        aMano.setNombre("Francisco");
+        aMano.setApellido("Romero");
+        aMano.setCarnet("Pancho");          // el administrador las escribe
+        assertEquals("Pancho", service.actualizarInfo(6, aMano, null).getCarnet());
+
+        UsuarioDTO otroNombre = dto(null);
+        otroNombre.setFkRol(null);
+        otroNombre.setNombre("Fernando");
+        otroNombre.setApellido("Ruiz");
+        otroNombre.setCarnet("Pancho");     // escritas a mano: se conservan aunque cambie el nombre
+        assertEquals("Pancho", service.actualizarInfo(6, otroNombre, null).getCarnet());
+
+        UsuarioDTO vaciar = dto(null);
+        vaciar.setFkRol(null);
+        vaciar.setNombre("Fernando");
+        vaciar.setApellido("Ruiz");
+        vaciar.setCarnet("");               // las borra: vuelven a ser automaticas
+        assertEquals("Foxtrot Romeo", service.actualizarInfo(6, vaciar, null).getCarnet());
+    }
 }

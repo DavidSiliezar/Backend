@@ -22,8 +22,8 @@ public class UsuarioDTO {
     @Size(max = 50, message = "El apellido no puede superar 50 caracteres")
     private String apellido;
 
-    @NotBlank(message = "El carnet es obligatorio")
-    @Size(max = 15, message = "El carnet no puede superar 15 caracteres")
+    /** Iniciales en alfabeto aeronautico (ej. Foxtrot Romeo). Si viene vacio, se generan del nombre. */
+    @Size(max = 40, message = "Las iniciales no pueden superar 40 caracteres")
     private String carnet;
 
     @NotBlank(message = "El documento de identidad es obligatorio")

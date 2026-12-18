@@ -29,7 +29,8 @@ public class UsuarioEntity {
     @Column(name = "APELLIDO", nullable = false, length = 50)
     private String apellido;
 
-    @Column(name = "CARNET", nullable = false, unique = true, length = 15)
+    // Iniciales en alfabeto aeronautico (ver InicialesAeronauticas). Pueden repetirse.
+    @Column(name = "CARNET", nullable = false, length = 40)
     private String carnet;
 
     @Column(name = "DUI", nullable = false, unique = true, length = 20)

@@ -21,7 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.time.Year;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -140,9 +139,7 @@ public class FirstUserService {
         String dui = (dto.getDui() != null && !dto.getDui().isBlank()) ? dto.getDui().trim() : otp.getDui();
         String telefono = (dto.getTelefono() != null && !dto.getTelefono().isBlank()) ? dto.getTelefono().trim() : otp.getTelefono();
 
-        String ini1 = (nombre != null && !nombre.isBlank()) ? nombre.substring(0, 1).toUpperCase() : "A";
-        String ini2 = (apellido != null && !apellido.isBlank()) ? apellido.substring(0, 1).toUpperCase() : "D";
-        String carnet = (ini1 + ini2 + Year.now().getValue() + String.format("%04d", secureRandom.nextInt(10000))).substring(0, Math.min(15, ini1.length() + ini2.length() + 8));
+        String carnet = Api.Cocesna.Usuario.InicialesAeronauticas.generar(nombre, apellido);
 
         UsuarioEntity nuevoUsuario = new UsuarioEntity();
         nuevoUsuario.setNombre(nombre);
