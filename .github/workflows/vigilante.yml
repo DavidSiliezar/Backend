@@ -1,0 +1,48 @@
+# Vigilante del servidor en Render.
+# Cada 30 minutos (6:00 a 22:30, hora de El Salvador) revisa si el servidor responde.
+# Si sigue caido despues de esperar a que despierte, le pide a Render que lo vuelva a desplegar
+# usando el "Deploy Hook" guardado en el secreto RENDER_DEPLOY_HOOK.
+# Tambien se puede correr a mano: pestana Actions > Vigilante del servidor > Run workflow.
+name: Vigilante del servidor
+
+on:
+  schedule:
+    # GitHub usa hora UTC (El Salvador = UTC-6): 12:00-23:30 y 00:00-04:30 UTC = 6:00-22:30 local
+    - cron: "*/30 12-23 * * *"
+    - cron: "*/30 0-4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: vigilante
+  cancel-in-progress: false
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Revisar el servidor y levantarlo si esta caido
+        env:
+          URL: https://cocesna-backend.onrender.com/api/auth/setup-status
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          # Hasta 3 intentos: si estaba dormido, el primero lo despierta (puede tardar ~4 min).
+          for intento in 1 2 3; do
+            codigo=$(curl -s -o /dev/null -w "%{http_code}" --max-time 280 "$URL" || true)
+            echo "Intento $intento: HTTP $codigo"
+            if [ "$codigo" = "200" ]; then
+              echo "El servidor esta bien."
+              exit 0
+            fi
+            sleep 30
+          done
+
+          echo "::warning::El servidor no responde. Pidiendo a Render que lo vuelva a levantar."
+          if [ -z "$HOOK" ]; then
+            echo "::error::Falta el secreto RENDER_DEPLOY_HOOK en GitHub (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          respuesta=$(curl -s -o /dev/null -w "%{http_code}" -X POST --max-time 60 "$HOOK" || true)
+          echo "Render respondio HTTP $respuesta al pedido de despliegue."
+          # Falla a proposito para que GitHub mande el correo de aviso de "workflow fallido".
+          exit 1
