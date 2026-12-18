@@ -85,7 +85,7 @@ public class AuthController {
         try {
             String ip = extraerIpCliente(request);
             String userAgent = extraerNavegador(request);
-            AuthResponseDTO responseDTO = authService.login(loginDTO, ip, userAgent);
+            AuthResponseDTO responseDTO = authService.login(loginDTO, ip, Api.Cocesna.Security.IpCliente.origen(request), userAgent);
 
             boolean esClienteWeb = "web".equalsIgnoreCase(loginDTO.getPlataforma())
                     || "web".equalsIgnoreCase(request.getHeader("X-Client-Platform"));
@@ -252,20 +252,9 @@ public class AuthController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Primer usuario administrador registrado exitosamente", responseDTO));
     }
 
-    /**
-     * IP del cliente. Heroku agrega la IP real al FINAL de X-Forwarded-For; los valores anteriores los puede
-     * escribir quien hace la petición, por eso se toma el último (si no, el límite por IP se podría saltar).
-     */
+    /** IP real de la persona (ver {@link Api.Cocesna.Security.IpCliente}). */
     private String extraerIpCliente(HttpServletRequest request) {
-        if (request == null) return "Desconocida";
-        String ip = request.getHeader("X-Forwarded-For");
-        if (ip != null && !ip.isBlank() && !"unknown".equalsIgnoreCase(ip.trim())) {
-            String[] partes = ip.split(",");
-            ip = partes[partes.length - 1].trim();
-        } else {
-            ip = request.getRemoteAddr();
-        }
-        return (ip != null && !ip.isBlank()) ? ip : "Desconocida";
+        return Api.Cocesna.Security.IpCliente.cliente(request);
     }
 
     private String extraerNavegador(HttpServletRequest request) {

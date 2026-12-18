@@ -46,6 +46,11 @@ public class AuthService {
     }
 
     public AuthResponseDTO login(@Valid LoginDTO loginDTO, String ip, String userAgent) {
+        return login(loginDTO, ip, null, userAgent);
+    }
+
+    /** {@code origen}: maquina que se conecto al servidor (ver {@link Api.Cocesna.Security.IpCliente}); null si no aplica. */
+    public AuthResponseDTO login(@Valid LoginDTO loginDTO, String ip, String origen, String userAgent) {
         if (loginDTO == null) {
             throw new IllegalArgumentException("Las credenciales no pueden ser nulas");
         }
@@ -53,7 +58,7 @@ public class AuthService {
         String correo = (loginDTO.getCorreo() != null) ? loginDTO.getCorreo().trim().toLowerCase() : "";
 
         // Bloqueado (por correo o por IP): se rechaza aunque la contraseña sea correcta.
-        limite.verificar(correo, ip);
+        limite.verificar(correo, ip, origen);
 
         UsuarioEntity usuario = usuarioRepo.findByCorreo(loginDTO.getCorreo()).orElse(null);
         String password = loginDTO.getPassword() != null ? loginDTO.getPassword() : "";
@@ -62,7 +67,7 @@ public class AuthService {
                 : compararConRelleno(password);
 
         if (!passwordValida) {
-            LimiteIntentosLogin.Fallo fallo = limite.registrarFallo(correo, ip);
+            LimiteIntentosLogin.Fallo fallo = limite.registrarFallo(correo, ip, origen);
             // El aviso por correo se envía una sola vez: cuando el correo queda bloqueado.
             if (fallo.bloqueoNuevo() && usuario != null && emailService != null) {
                 String fechaHora = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm a"));

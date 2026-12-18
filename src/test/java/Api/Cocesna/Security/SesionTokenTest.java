@@ -49,7 +49,7 @@ class SesionTokenTest {
         usuario.setNombre("Ana");
         usuario.setApellido("Lopez");
         usuario.setNombreRol("Administrador");
-        when(authService.login(any(), any(), any())).thenReturn(usuario);
+        when(authService.login(any(), any(), any(), any())).thenReturn(usuario);
         when(sesionService.crear(any(), any(), any(), any())).thenReturn("sesion-1");
         when(authService.generateTokenForUser(any(), eq("sesion-1"))).thenReturn("token-de-prueba");
     }

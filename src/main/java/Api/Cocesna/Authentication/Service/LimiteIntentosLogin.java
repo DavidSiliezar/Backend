@@ -15,6 +15,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *       aunque después se escriba la contraseña correcta.</li>
  *   <li>Por IP: límite alto ({@value #MAX_FALLOS_IP} fallos en la ventana) para frenar a quien prueba muchos correos,
  *       sin dejar fuera a una oficina entera que sale a internet por la misma IP.</li>
+ *   <li>Por origen (la maquina que se conecta al servidor, p. ej. Vercel): limite muy alto ({@value #MAX_FALLOS_ORIGEN}),
+ *       para quien llama directo al servidor e inventa la IP del visitante.</li>
  * </ul>
  * Se guarda en memoria: se reinicia si el servidor se reinicia y no se comparte entre varias instancias.
  */
@@ -23,12 +25,14 @@ public class LimiteIntentosLogin {
 
     public static final int MAX_FALLOS_CORREO = 5;
     public static final int MAX_FALLOS_IP = 50;
+    public static final int MAX_FALLOS_ORIGEN = 300;
     public static final Duration BLOQUEO = Duration.ofMinutes(15);
     public static final Duration VENTANA_IP = Duration.ofMinutes(15);
 
     private final Clock reloj;
     private final Map<String, Registro> porCorreo = new ConcurrentHashMap<>();
     private final Map<String, Registro> porIp = new ConcurrentHashMap<>();
+    private final Map<String, Registro> porOrigen = new ConcurrentHashMap<>();
 
     public LimiteIntentosLogin() {
         this(Clock.systemUTC());
@@ -43,17 +47,31 @@ public class LimiteIntentosLogin {
 
     /** Lanza {@link LoginBloqueadoException} si el correo o la IP están bloqueados en este momento. */
     public void verificar(String correo, String ip) {
+        verificar(correo, ip, null);
+    }
+
+    /** Igual, contando tambien el origen (la maquina que se conecto al servidor); null para no contarlo. */
+    public void verificar(String correo, String ip, String origen) {
         Instant ahora = reloj.instant();
         Duration resto = restante(porCorreo.get(clave(correo)), ahora);
         Duration restoIp = restante(porIp.get(clave(ip)), ahora);
         if (restoIp.compareTo(resto) > 0) resto = restoIp;
+        if (origen != null) {
+            Duration restoOrigen = restante(porOrigen.get(clave(origen)), ahora);
+            if (restoOrigen.compareTo(resto) > 0) resto = restoOrigen;
+        }
         if (!resto.isZero()) throw new LoginBloqueadoException(minutos(resto));
     }
 
     public Fallo registrarFallo(String correo, String ip) {
+        return registrarFallo(correo, ip, null);
+    }
+
+    public Fallo registrarFallo(String correo, String ip, String origen) {
         Instant ahora = reloj.instant();
         limpiarSiCrece(ahora);
         registrar(porIp, clave(ip), MAX_FALLOS_IP, VENTANA_IP, ahora);
+        if (origen != null) registrar(porOrigen, clave(origen), MAX_FALLOS_ORIGEN, VENTANA_IP, ahora);
         return registrar(porCorreo, clave(correo), MAX_FALLOS_CORREO, null, ahora);
     }
 
@@ -85,10 +103,11 @@ public class LimiteIntentosLogin {
 
     /** Evita que la memoria crezca sin fin: borra registros viejos sin bloqueo vigente. */
     private void limpiarSiCrece(Instant ahora) {
-        if (porCorreo.size() + porIp.size() < 10_000) return;
+        if (porCorreo.size() + porIp.size() + porOrigen.size() < 10_000) return;
         Instant limite = ahora.minus(BLOQUEO.plus(VENTANA_IP));
         porCorreo.values().removeIf(r -> restante(r, ahora).isZero() && r.inicio != null && r.inicio.isBefore(limite));
         porIp.values().removeIf(r -> restante(r, ahora).isZero() && r.inicio != null && r.inicio.isBefore(limite));
+        porOrigen.values().removeIf(r -> restante(r, ahora).isZero() && r.inicio != null && r.inicio.isBefore(limite));
     }
 
     private static Duration restante(Registro r, Instant ahora) {
